@@ -20,5 +20,4 @@ frontend/package.json
 frontend/package-lock.json
 frontend/build.js
 frontend/main.js
-frontend/tailwind.config.js
 frontend/capacitor.config.json

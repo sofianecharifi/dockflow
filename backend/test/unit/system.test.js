@@ -12,15 +12,18 @@ test('getStats', async (t) => {
     t.mock.method(os, 'cpus', () => cores);
     t.mock.method(os, 'totalmem', () => 1000);
     t.mock.method(os, 'freemem', () => 250);
+    t.mock.method(os, 'hostname', () => 'nas-salon');
     const { getStats } = require('../../src/modules/system/system.service');
 
     await t.test('reports the busy share of CPU time since the previous call', () => {
         // Each core: 75 busy + 25 idle since the first sample.
         cores = [cpu(175, 125), cpu(175, 125)];
         assert.deepEqual(getStats(), {
+            hostname: 'nas-salon',
             cpu: 75,
             cpuModel: 'Test CPU',
             ram: 75,
+            usedRam: 750,
             totalRam: 1000,
         });
     });

@@ -70,7 +70,7 @@ rejected with `400`, because Docker client libraries put it in the URL path unes
 
 | Direction | Event              | Payload                                                         |
 | --------- | ------------------ | --------------------------------------------------------------- |
-| server →  | `system-stats`     | `{ cpu, cpuModel, ram, totalRam }` (percentages, bytes)         |
+| server →  | `system-stats`     | `{ hostname, cpu, cpuModel, ram, usedRam, totalRam }` (%, bytes) |
 | server →  | `containers-stats` | containers with `sizeRw`, `sizeRootFs`, `ramUsage`, `ramLimit`  |
 | → server  | `request-logs`     | container id: follow its logs (last 100 lines first)            |
 | → server  | `stop-logs`        | stop following                                                  |

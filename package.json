@@ -5,6 +5,7 @@
   "scripts": {
     "lint": "biome check .",
     "format": "biome check --write .",
+    "test:frontend": "node --test 'frontend/test/*.test.mjs'",
     "prepare": "git config core.hooksPath .githooks || true"
   },
   "devDependencies": {

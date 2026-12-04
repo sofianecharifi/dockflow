@@ -1,14 +1,394 @@
 @import "tailwindcss";
-@config "../tailwind.config.js";
 
+/*
+ * DockFlow's palette: slate-navy ink, one blue for actions and focus, green for "running".
+ * Red is kept for real failures and destructive actions; a normally stopped container is grey.
+ */
 @theme {
-    --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif, "Apple Color Emoji", "Segoe UI Emoji", "Segoe UI Symbol", "Noto Color Emoji";
+    --font-sans: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+    --font-mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, monospace;
+
+    --color-ink: #0f172a;
+    --color-panel: #172033;
+    --color-raised: #1e293b;
+    --color-line: #243047;
+    --color-line-strong: #334155;
+    --color-fg: #e2e8f0;
+    --color-muted: #94a3b8;
+    --color-faint: #64748b;
+    --color-accent: #3b82f6;
+    --color-accent-hover: #2563eb;
+    --color-accent-text: #93c5fd;
+    --color-run: #34d399;
+    --color-warn: #fbbf24;
+    --color-fail: #f87171;
+    --color-danger: #dc2626;
 }
 
-* {
-  -webkit-tap-highlight-color: transparent;
-}
-
+/* OLED preference: the same interface on true black. */
 body.absolute-dark {
-    background: #000000 !important;
+    --color-ink: #000000;
+    --color-panel: #0d1117;
+    --color-raised: #161b22;
+    --color-line: #1c2330;
+}
+
+@layer base {
+    html {
+        -webkit-tap-highlight-color: transparent;
+    }
+    body {
+        background: var(--color-ink);
+        color: var(--color-fg);
+        font-family: var(--font-sans);
+        -webkit-font-smoothing: antialiased;
+    }
+    :focus-visible {
+        outline: 2px solid var(--color-accent);
+        outline-offset: 2px;
+    }
+    ::selection {
+        background: color-mix(in srgb, var(--color-accent) 40%, transparent);
+    }
+}
+
+@layer components {
+    .num {
+        font-variant-numeric: tabular-nums;
+    }
+
+    /* Buttons: one shape, the tone says what the action is. */
+    .btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 0.5rem;
+        height: 2.25rem;
+        padding: 0 0.875rem;
+        border: 1px solid transparent;
+        border-radius: 0.375rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+            background-color 120ms,
+            border-color 120ms,
+            color 120ms;
+    }
+    .btn:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
+    .btn-sm {
+        height: 2rem;
+        padding: 0 0.625rem;
+        font-size: 0.8125rem;
+    }
+    .btn-primary {
+        background: var(--color-accent);
+        color: #fff;
+    }
+    .btn-primary:hover:not(:disabled) {
+        background: var(--color-accent-hover);
+    }
+    .btn-secondary {
+        border-color: var(--color-line-strong);
+        color: var(--color-fg);
+    }
+    .btn-secondary:hover:not(:disabled) {
+        background: var(--color-raised);
+    }
+    .btn-ghost {
+        color: var(--color-muted);
+    }
+    .btn-ghost:hover:not(:disabled) {
+        background: var(--color-raised);
+        color: var(--color-fg);
+    }
+    .btn-danger {
+        background: var(--color-danger);
+        color: #fff;
+    }
+    .btn-danger:hover:not(:disabled) {
+        background: #b91c1c;
+    }
+    .btn-icon {
+        width: 2.25rem;
+        padding: 0;
+    }
+    .btn-sm.btn-icon {
+        width: 2rem;
+    }
+
+    /* Form fields */
+    .label {
+        display: block;
+        margin-bottom: 0.375rem;
+        font-size: 0.875rem;
+        font-weight: 500;
+    }
+    .hint {
+        margin-top: 0.375rem;
+        font-size: 0.8125rem;
+        color: var(--color-faint);
+    }
+    .input {
+        display: block;
+        width: 100%;
+        height: 2.5rem;
+        padding: 0 0.75rem;
+        border: 1px solid var(--color-line-strong);
+        border-radius: 0.375rem;
+        background: var(--color-ink);
+        color: var(--color-fg);
+        font-size: 0.875rem;
+        transition: border-color 120ms;
+    }
+    .input::placeholder {
+        color: var(--color-faint);
+    }
+    .input:focus {
+        outline: none;
+        border-color: var(--color-accent);
+        box-shadow: 0 0 0 1px var(--color-accent);
+    }
+    .field-error {
+        font-size: 0.875rem;
+        color: var(--color-fail);
+    }
+
+    /* Floating surfaces: menus and dialogs are the only things with a shadow. */
+    .menu {
+        position: fixed;
+        z-index: 60;
+        min-width: 13rem;
+        padding: 0.25rem;
+        border: 1px solid var(--color-line-strong);
+        border-radius: 0.5rem;
+        background: var(--color-panel);
+        box-shadow: 0 12px 32px rgb(0 0 0 / 0.45);
+    }
+    .menu-item {
+        display: flex;
+        width: 100%;
+        align-items: center;
+        gap: 0.625rem;
+        padding: 0.5rem 0.625rem;
+        border-radius: 0.25rem;
+        font-size: 0.875rem;
+        color: var(--color-fg);
+        text-align: left;
+        cursor: pointer;
+    }
+    .menu-item:hover,
+    .menu-item:focus-visible {
+        background: var(--color-raised);
+        outline: none;
+    }
+    .menu-item[data-tone="danger"] {
+        color: var(--color-fail);
+    }
+    .menu-separator {
+        height: 1px;
+        margin: 0.25rem 0;
+        background: var(--color-line);
+    }
+
+    .dialog {
+        width: min(100% - 2rem, 28rem);
+        margin: auto;
+        padding: 0;
+        border: 1px solid var(--color-line-strong);
+        border-radius: 0.5rem;
+        background: var(--color-panel);
+        color: var(--color-fg);
+        box-shadow: 0 24px 64px rgb(0 0 0 / 0.5);
+    }
+    .dialog::backdrop {
+        background: rgb(2 6 23 / 0.7);
+    }
+
+    /* Container state dot: filled when running, hollow when stopped. */
+    .dot {
+        display: inline-block;
+        width: 0.5rem;
+        height: 0.5rem;
+        flex-shrink: 0;
+        border-radius: 9999px;
+        border: 1.5px solid var(--color-faint);
+    }
+    .dot[data-tone="run"] {
+        border-color: var(--color-run);
+        background: var(--color-run);
+    }
+    .dot[data-tone="warn"] {
+        border-color: var(--color-warn);
+        background: var(--color-warn);
+    }
+    .dot[data-tone="fail"] {
+        border-color: var(--color-fail);
+    }
+
+    /* Segmented filter: the selected option is carried by aria-pressed. */
+    .segmented {
+        display: inline-flex;
+        padding: 0.125rem;
+        border: 1px solid var(--color-line-strong);
+        border-radius: 0.375rem;
+    }
+    .segmented button {
+        flex: 1;
+        height: 1.875rem;
+        padding: 0 0.75rem;
+        border-radius: 0.25rem;
+        font-size: 0.8125rem;
+        color: var(--color-muted);
+        cursor: pointer;
+    }
+    .segmented button[aria-pressed="true"] {
+        background: var(--color-raised);
+        color: var(--color-fg);
+    }
+
+    /* Switch: the state is carried by aria-checked. */
+    .switch {
+        position: relative;
+        width: 2.5rem;
+        height: 1.5rem;
+        flex-shrink: 0;
+        border-radius: 9999px;
+        background: var(--color-line-strong);
+        cursor: pointer;
+        transition: background-color 150ms;
+    }
+    .switch::after {
+        content: "";
+        position: absolute;
+        top: 0.1875rem;
+        left: 0.1875rem;
+        width: 1.125rem;
+        height: 1.125rem;
+        border-radius: 9999px;
+        background: #fff;
+        transition: transform 150ms;
+    }
+    .switch[aria-checked="true"] {
+        background: var(--color-accent);
+    }
+    .switch[aria-checked="true"]::after {
+        transform: translateX(1rem);
+    }
+
+    .log-line-stderr {
+        color: var(--color-fail);
+    }
+    .log-level-error {
+        color: var(--color-fail);
+        font-weight: 600;
+    }
+    .log-level-warn {
+        color: var(--color-warn);
+        font-weight: 600;
+    }
+    .log-level-info {
+        color: var(--color-accent-text);
+    }
+}
+
+/* Container list: one grid shared by the header and every row so the columns line up.
+   On phones a row stacks: name, state, then its actions. */
+@layer components {
+    .ct-grid {
+        display: grid;
+        grid-template-columns: minmax(0, 1fr) auto;
+        grid-template-areas:
+            "name name"
+            "status ram"
+            "actions actions";
+        align-items: center;
+        gap: 0.5rem 1.25rem;
+    }
+    .ct-name {
+        grid-area: name;
+    }
+    .ct-status {
+        grid-area: status;
+    }
+    .ct-ram {
+        grid-area: ram;
+    }
+    .ct-disk {
+        grid-area: disk;
+        display: none;
+    }
+    .ct-actions {
+        grid-area: actions;
+    }
+    /* On phones, state and actions line up with the name, past the state dot. */
+    .ct-row .ct-status,
+    .ct-row .ct-actions {
+        padding-left: 1.25rem;
+    }
+    @media (min-width: 768px) {
+        .ct-grid {
+            grid-template-columns: minmax(0, 1fr) 12.5rem 5rem 5rem 14rem;
+            grid-template-areas: "name status ram disk actions";
+        }
+        .ct-disk {
+            display: block;
+        }
+        .ct-row .ct-status,
+        .ct-row .ct-actions {
+            padding-left: 0;
+        }
+    }
+    body[data-role="user"] .ct-row button[data-action]:not([data-action="logs"]) {
+        display: none;
+    }
+    .ct-row[data-busy] {
+        opacity: 0.6;
+    }
+    .status[data-tone="warn"] {
+        color: var(--color-warn);
+    }
+    .status[data-tone="fail"] {
+        color: var(--color-fail);
+    }
+
+    /* Host history. Stroke width stays 1.5 px whatever the SVG is stretched to. */
+    .spark {
+        border-bottom: 1px solid var(--color-line-strong);
+        overflow: visible;
+    }
+    .spark .spark-line {
+        fill: none;
+        stroke: var(--color-accent);
+        stroke-width: 1.5;
+        stroke-linejoin: round;
+        vector-effect: non-scaling-stroke;
+    }
+    .spark .spark-area {
+        fill: color-mix(in srgb, var(--color-accent) 14%, transparent);
+    }
+    .spark[data-level="high"] .spark-line {
+        stroke: var(--color-warn);
+    }
+    .spark[data-level="high"] .spark-area {
+        fill: color-mix(in srgb, var(--color-warn) 14%, transparent);
+    }
+
+    .logs-dialog {
+        width: min(100% - 2rem, 64rem);
+    }
+}
+
+@media (prefers-reduced-motion: reduce) {
+    *,
+    ::view-transition-group(*),
+    ::view-transition-old(*),
+    ::view-transition-new(*) {
+        animation-duration: 0.01ms !important;
+        transition-duration: 0.01ms !important;
+    }
 }

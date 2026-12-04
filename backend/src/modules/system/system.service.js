@@ -24,10 +24,13 @@ function cpuUsage() {
 /** Host CPU and RAM usage. A metric that cannot be read is null, so the UI can show it. */
 function getStats() {
     const totalRam = os.totalmem();
+    const usedRam = totalRam - os.freemem();
     return {
+        hostname: os.hostname(),
         cpu: cpuUsage(),
         cpuModel: os.cpus()[0]?.model ?? 'Inconnu',
-        ram: totalRam > 0 ? Math.round(100 * (1 - os.freemem() / totalRam)) : null,
+        ram: totalRam > 0 ? Math.round((100 * usedRam) / totalRam) : null,
+        usedRam,
         totalRam,
     };
 }

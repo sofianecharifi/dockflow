@@ -15,6 +15,8 @@ jobs:
           cache: npm
       - run: npm ci
       - run: npx biome ci .
+      # The frontend has no dependencies: its pure helpers are tested with Node alone.
+      - run: npm run test:frontend
 
   test:
     runs-on: ubuntu-latest
