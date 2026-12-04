@@ -4,7 +4,7 @@ const cors = require('cors');
 const express = require('express');
 const morgan = require('morgan');
 const { corsOptions } = require('./config/cors');
-const { nodeEnv } = require('./config/env');
+const { nodeEnv, trustProxy } = require('./config/env');
 const { errorHandler, HttpError } = require('./lib/http-error');
 const authRoutes = require('./modules/auth/auth.routes');
 const containersRoutes = require('./modules/containers/containers.routes');
@@ -15,6 +15,7 @@ const FRONTEND_DIR = path.join(__dirname, '../../frontend');
 function createApp() {
     const app = express();
     app.disable('x-powered-by');
+    app.set('trust proxy', trustProxy);
 
     app.use(cors(corsOptions));
     if (nodeEnv !== 'test') {

@@ -1,12 +1,19 @@
 const express = require('express');
 const { requireAuth } = require('../../middlewares/auth');
+const { rateLimit } = require('../../middlewares/rate-limit');
 const auth = require('./auth.controller');
 
 const router = express.Router();
 
+const credentialsLimit = rateLimit({
+    windowMs: 15 * 60 * 1000,
+    max: 10,
+    message: 'Trop de tentatives. Réessayez dans quelques minutes.',
+});
+
 router.get('/setup/status', auth.setupStatus);
-router.post('/setup', auth.setup);
-router.post('/login', auth.login);
+router.post('/setup', credentialsLimit, auth.setup);
+router.post('/login', credentialsLimit, auth.login);
 router.post('/refresh', auth.refresh);
 router.post('/logout', auth.logout);
 

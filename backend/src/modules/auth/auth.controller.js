@@ -1,10 +1,11 @@
 const { HttpError } = require('../../lib/http-error');
+const { cookieSecure } = require('../../config/env');
 const { requireStrings, assertEmail, assertPassword } = require('../../lib/validate');
 const users = require('../users/users.service');
 const auth = require('./auth.service');
 
 const REFRESH_COOKIE = 'dockflow_refresh_token';
-const REFRESH_COOKIE_OPTIONS = { httpOnly: true, secure: false, sameSite: 'lax', path: '/' };
+const REFRESH_COOKIE_OPTIONS = { httpOnly: true, secure: cookieSecure, sameSite: 'lax', path: '/' };
 
 function setRefreshCookie(res, token) {
     res.cookie(REFRESH_COOKIE, token, {
@@ -97,7 +98,12 @@ async function changePassword(req, res) {
     );
     assertPassword(newPassword);
 
-    await auth.changePassword(req.user.id, currentPassword, newPassword);
+    await auth.changePassword(
+        req.user.id,
+        currentPassword,
+        newPassword,
+        req.cookies[REFRESH_COOKIE],
+    );
     res.json({ message: 'Mot de passe mis à jour.' });
 }
 

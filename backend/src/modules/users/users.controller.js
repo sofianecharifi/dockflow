@@ -1,5 +1,5 @@
 const { HttpError } = require('../../lib/http-error');
-const { requireStrings, assertEmail, assertPassword } = require('../../lib/validate');
+const { requireStrings, assertEmail, assertPassword, assertRole } = require('../../lib/validate');
 const users = require('./users.service');
 
 function list(req, res) {
@@ -14,6 +14,7 @@ async function create(req, res) {
     );
     assertEmail(email);
     assertPassword(password);
+    assertRole(role);
 
     await users.create({ email, username, password, role });
     res.status(201).json({ message: 'Utilisateur créé.' });
@@ -26,6 +27,10 @@ async function update(req, res) {
         'Email, nom d’utilisateur et rôle sont requis.',
     );
     assertEmail(email);
+    assertRole(role);
+    if (Number(req.params.id) === req.user.id && role !== 'admin') {
+        throw new HttpError(403, 'Vous ne pouvez pas retirer votre propre rôle administrateur.');
+    }
     const newPassword = typeof password === 'string' && password.trim() !== '' ? password : null;
     if (newPassword) {
         assertPassword(newPassword);

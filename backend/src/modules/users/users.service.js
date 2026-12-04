@@ -28,18 +28,33 @@ function count() {
     return db.prepare('SELECT COUNT(*) AS count FROM users').get().count;
 }
 
-async function create({ email, username, password, role }) {
-    const hash = await hashPassword(password);
+function countAdmins() {
+    return db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'").get().count;
+}
+
+/** Synchronous insert, for callers that must check and write without yielding in between. */
+function insert({ email, username, passwordHash, role }) {
     try {
         db.prepare('INSERT INTO users (email, username, password, role) VALUES (?, ?, ?, ?)').run(
             email,
             username,
-            hash,
+            passwordHash,
             role,
         );
     } catch (err) {
         throw toConflictOnDuplicateEmail(err);
     }
+}
+
+async function create({ email, username, password, role }) {
+    insert({ email, username, passwordHash: await hashPassword(password), role });
+}
+
+function revokeSessions(id, keepTokenHash = null) {
+    db.prepare('DELETE FROM refresh_tokens WHERE user_id = ? AND token_hash IS NOT ?').run(
+        id,
+        keepTokenHash,
+    );
 }
 
 /** Returns false when no user has this id. An empty password leaves it unchanged. */
@@ -50,21 +65,24 @@ async function update(id, { email, username, role, password }) {
         fields.push('password = ?');
         params.push(await hashPassword(password));
     }
+    let changed;
     try {
         const sql = `UPDATE users SET ${fields.join(', ')} WHERE id = ?`;
-        return db.prepare(sql).run(...params, id).changes > 0;
+        changed = db.prepare(sql).run(...params, id).changes > 0;
     } catch (err) {
         throw toConflictOnDuplicateEmail(err);
     }
+    if (changed && password) {
+        revokeSessions(id);
+    }
+    return changed;
 }
 
 function updateProfile(id, { username, email }) {
     try {
-        db.prepare('UPDATE users SET username = ?, email = ? WHERE id = ?').run(
-            username,
-            email,
-            id,
-        );
+        db.prepare(
+            'UPDATE users SET username = ?, email = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+        ).run(username, email, id);
     } catch (err) {
         throw toConflictOnDuplicateEmail(err);
     }
@@ -72,11 +90,27 @@ function updateProfile(id, { username, email }) {
 
 async function setPassword(id, password) {
     const hash = await hashPassword(password);
-    db.prepare('UPDATE users SET password = ? WHERE id = ?').run(hash, id);
+    db.prepare('UPDATE users SET password = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?').run(
+        hash,
+        id,
+    );
 }
 
 function remove(id) {
     return db.prepare('DELETE FROM users WHERE id = ?').run(id).changes > 0;
 }
 
-module.exports = { list, findById, count, create, update, updateProfile, setPassword, remove };
+module.exports = {
+    hashPassword,
+    list,
+    findById,
+    count,
+    countAdmins,
+    insert,
+    create,
+    update,
+    updateProfile,
+    setPassword,
+    revokeSessions,
+    remove,
+};

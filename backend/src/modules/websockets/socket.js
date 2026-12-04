@@ -1,5 +1,6 @@
 const { PassThrough } = require('node:stream');
 const docker = require('../../config/docker');
+const { isContainerId } = require('../../lib/validate');
 const { verifyAccessToken } = require('../auth/tokens');
 const containers = require('../containers/containers.service');
 const system = require('../system/system.service');
@@ -45,8 +46,15 @@ function handleLogs(socket) {
 
     socket.on('request-logs', async (id) => {
         stopLogs();
+        if (!isContainerId(id)) {
+            socket.emit('container-logs', {
+                type: 'stderr',
+                text: 'Identifiant de conteneur invalide.',
+            });
+            return;
+        }
         try {
-            const container = docker.getContainer(String(id).trim());
+            const container = docker.getContainer(id);
             const logStream = await container.logs({
                 stdout: true,
                 stderr: true,

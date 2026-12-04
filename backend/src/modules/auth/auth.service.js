@@ -28,10 +28,16 @@ function isSetupRequired() {
 }
 
 async function setupAdmin(email, password) {
+    const alreadySetUp = () => new HttpError(403, 'Le système est déjà initialisé.');
     if (!isSetupRequired()) {
-        throw new HttpError(403, 'Le système est déjà initialisé.');
+        throw alreadySetUp();
     }
-    await users.create({ email, username: 'Admin', password, role: 'admin' });
+    const passwordHash = await users.hashPassword(password);
+    // Checked again after the await: a concurrent request may have created the admin meanwhile.
+    if (!isSetupRequired()) {
+        throw alreadySetUp();
+    }
+    users.insert({ email, username: 'Admin', passwordHash, role: 'admin' });
 }
 
 /** Returns new tokens, or null when the credentials are wrong. */
@@ -45,13 +51,13 @@ async function login(email, password) {
 
 /** Single-use refresh: the presented token is deleted and a new pair is issued. */
 function refresh(refreshToken) {
-    db.prepare('DELETE FROM refresh_tokens WHERE expires_at < CURRENT_TIMESTAMP').run();
+    // expires_at is an ISO string, so compare with one: CURRENT_TIMESTAMP has another format.
+    const now = new Date().toISOString();
+    db.prepare('DELETE FROM refresh_tokens WHERE expires_at <= ?').run(now);
 
     const record = db
-        .prepare(
-            'SELECT id, user_id FROM refresh_tokens WHERE token_hash = ? AND expires_at >= CURRENT_TIMESTAMP',
-        )
-        .get(hashToken(refreshToken));
+        .prepare('SELECT id, user_id FROM refresh_tokens WHERE token_hash = ? AND expires_at > ?')
+        .get(hashToken(refreshToken), now);
     if (!record) {
         return null;
     }
@@ -70,18 +76,25 @@ async function verifyPassword(userId, password) {
     if (!row) {
         throw new HttpError(404, 'Utilisateur introuvable.');
     }
+    // 403, not 401: the client treats 401 as an expired session and would refresh and retry.
     if (!(await bcrypt.compare(password, row.password))) {
-        throw new HttpError(401, 'Mot de passe incorrect.');
+        throw new HttpError(403, 'Mot de passe incorrect.');
     }
 }
 
-async function changePassword(userId, currentPassword, newPassword) {
+/** Signs out every other session; the one identified by currentRefreshToken stays valid. */
+async function changePassword(userId, currentPassword, newPassword, currentRefreshToken) {
     await verifyPassword(userId, currentPassword);
     await users.setPassword(userId, newPassword);
+    users.revokeSessions(userId, currentRefreshToken ? hashToken(currentRefreshToken) : null);
 }
 
 async function deleteAccount(userId, password) {
     await verifyPassword(userId, password);
+    const user = users.findById(userId);
+    if (user.role === 'admin' && users.countAdmins() === 1) {
+        throw new HttpError(409, 'Impossible de supprimer le dernier compte administrateur.');
+    }
     users.remove(userId);
 }
 

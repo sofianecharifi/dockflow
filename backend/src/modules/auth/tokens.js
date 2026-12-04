@@ -24,7 +24,7 @@ function signAccessToken(user) {
 /** Returns the token payload, or null when the token is invalid or expired. */
 function verifyAccessToken(token) {
     try {
-        return jwt.verify(token, secret);
+        return jwt.verify(token, secret, { algorithms: ['HS256'] });
     } catch {
         return null;
     }
