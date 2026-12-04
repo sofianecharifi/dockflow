@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { startServer, ADMIN } = require('./helpers');
+const { startServer, ADMIN } = require('../helpers');
 
 test('auth flow', async (t) => {
     const request = await startServer();

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { startServer } = require('./helpers');
+const { startServer } = require('../helpers');
 
 test('login attempts are rate limited per IP', async () => {
     const request = await startServer();

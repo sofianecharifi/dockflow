@@ -21,4 +21,7 @@ jobs:
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
       - run: npm run lint
+      # GitHub runners ship a Docker daemon: the Docker tests must run, not be skipped.
       - run: npm test
+        env:
+          REQUIRE_DOCKER: 1

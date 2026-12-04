@@ -17,8 +17,9 @@ function startStatsBroadcast(io) {
                 console.error('Stats broadcast failed:', err.message);
             }
         }
-        // Scheduled after completion so slow Docker calls never pile up.
-        setTimeout(broadcast, STATS_INTERVAL_MS);
+        // Scheduled after completion so slow Docker calls never pile up. Unref'd: the HTTP
+        // server is what keeps the process alive, so a closed server lets it exit.
+        setTimeout(broadcast, STATS_INTERVAL_MS).unref();
     };
     broadcast();
 }
