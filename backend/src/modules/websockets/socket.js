@@ -5,7 +5,7 @@ const { verifyAccessToken } = require('../auth/tokens');
 const containers = require('../containers/containers.service');
 const system = require('../system/system.service');
 
-const STATS_INTERVAL_MS = 500;
+const STATS_INTERVAL_MS = 2000;
 
 function startStatsBroadcast(io) {
     const broadcast = async () => {

@@ -1,3 +1,4 @@
+const os = require('node:os');
 const docker = require('../../config/docker');
 const { HttpError } = require('../../lib/http-error');
 
@@ -19,8 +20,10 @@ async function withContainer(id, action, conflictMessages = {}) {
         if (err.statusCode === 404) {
             throw new HttpError(404, 'Conteneur introuvable.');
         }
+        // Docker answers 304 when the container is already in the requested state.
+        // A 304 cannot carry a body, so it is reported as a 409 conflict.
         if (conflictMessages[err.statusCode]) {
-            throw new HttpError(err.statusCode, conflictMessages[err.statusCode]);
+            throw new HttpError(409, conflictMessages[err.statusCode]);
         }
         throw err;
     }
@@ -31,28 +34,51 @@ async function list() {
     return containers.map(toSummary);
 }
 
-async function listWithStats() {
+// Disk sizes are expensive for Docker to compute and change slowly, so they are cached.
+const SIZE_REFRESH_MS = 60_000;
+let sizeCache = { refreshedAt: 0, byId: new Map() };
+
+async function containerSizes() {
+    if (Date.now() - sizeCache.refreshedAt < SIZE_REFRESH_MS) {
+        return sizeCache.byId;
+    }
     const containers = await docker.listContainers({ all: true, size: true });
+    sizeCache = {
+        refreshedAt: Date.now(),
+        byId: new Map(
+            containers.map((c) => [c.Id, { sizeRw: c.SizeRw || 0, sizeRootFs: c.SizeRootFs || 0 }]),
+        ),
+    };
+    return sizeCache.byId;
+}
+
+async function memoryUsage(id) {
+    try {
+        // one-shot skips the second sample Docker otherwise waits for (CPU delta, unused here).
+        const stats = await docker.getContainer(id).stats({ stream: false, 'one-shot': true });
+        return {
+            ramUsage: stats.memory_stats?.usage || 0,
+            ramLimit: stats.memory_stats?.limit || 0,
+        };
+    } catch {
+        // The container stopped between the list and the stats call.
+        return { ramUsage: 0, ramLimit: 0 };
+    }
+}
+
+async function listWithStats() {
+    const [containers, sizes] = await Promise.all([
+        docker.listContainers({ all: true }),
+        containerSizes(),
+    ]);
     return Promise.all(
-        containers.map(async (container) => {
-            const data = {
-                ...toSummary(container),
-                sizeRw: container.SizeRw || 0,
-                sizeRootFs: container.SizeRootFs || 0,
-                ramUsage: 0,
-                ramLimit: 0,
-            };
-            if (container.State === 'running') {
-                try {
-                    const stats = await docker.getContainer(container.Id).stats({ stream: false });
-                    data.ramUsage = stats.memory_stats?.usage || 0;
-                    data.ramLimit = stats.memory_stats?.limit || 0;
-                } catch {
-                    // The container stopped between the list and the stats call.
-                }
-            }
-            return data;
-        }),
+        containers.map(async (container) => ({
+            ...toSummary(container),
+            ...(sizes.get(container.Id) ?? { sizeRw: 0, sizeRootFs: 0 }),
+            ...(container.State === 'running'
+                ? await memoryUsage(container.Id)
+                : { ramUsage: 0, ramLimit: 0 }),
+        })),
     );
 }
 
@@ -87,23 +113,77 @@ function pullImage(image) {
     });
 }
 
-async function pullAndRecreate(id) {
-    const container = docker.getContainer(id);
-    const info = await withContainer(id, (c) => c.inspect());
+// Inside Docker the hostname defaults to the short id of the container DockFlow runs in.
+function isOwnContainer(id) {
+    const hostname = os.hostname();
+    return /^[0-9a-f]{12}$/.test(hostname) && id.startsWith(hostname);
+}
 
-    await pullImage(info.Config.Image);
+function endpointConfig(network, oldShortId) {
+    return {
+        Aliases: network.Aliases?.filter((alias) => alias !== oldShortId),
+        IPAMConfig: network.IPAMConfig,
+        Links: network.Links,
+    };
+}
+
+/**
+ * Pulls the image and recreates the container with the same config and networks.
+ * The old container is only renamed until the new one runs, so any failure is rolled back.
+ */
+async function pullAndRecreate(id) {
+    const info = await withContainer(id, (c) => c.inspect());
+    const image = info.Config.Image;
+    if (image.startsWith('sha256:')) {
+        throw new HttpError(
+            409,
+            'Ce conteneur n’utilise pas d’image nommée : mise à jour impossible.',
+        );
+    }
+    if (isOwnContainer(info.Id)) {
+        throw new HttpError(409, 'DockFlow ne peut pas recréer son propre conteneur.');
+    }
+
+    await pullImage(image);
+
+    const name = info.Name.replace(/^\//, '');
+    const shortId = info.Id.slice(0, 12);
+    const old = docker.getContainer(info.Id);
+    const [firstNetwork, ...otherNetworks] = Object.entries(info.NetworkSettings.Networks ?? {});
 
     if (info.State.Running) {
-        await container.stop();
+        await old.stop();
     }
-    await container.remove();
+    await old.rename({ name: `${name}-old-${Date.now()}` });
 
-    const recreated = await docker.createContainer({
-        ...info.Config,
-        HostConfig: info.HostConfig,
-        name: info.Name.replace(/^\//, ''),
-    });
-    await recreated.start();
+    let created;
+    try {
+        created = await docker.createContainer({
+            ...info.Config,
+            name,
+            HostConfig: info.HostConfig,
+            NetworkingConfig: firstNetwork && {
+                EndpointsConfig: { [firstNetwork[0]]: endpointConfig(firstNetwork[1], shortId) },
+            },
+        });
+        // The create API attaches a single network; the others are connected one by one.
+        for (const [network, settings] of otherNetworks) {
+            await docker.getNetwork(network).connect({
+                Container: created.id,
+                EndpointConfig: endpointConfig(settings, shortId),
+            });
+        }
+        await created.start();
+    } catch (err) {
+        await created?.remove({ force: true }).catch(() => {});
+        await old.rename({ name });
+        if (info.State.Running) {
+            await old.start();
+        }
+        throw err;
+    }
+
+    await old.remove();
 }
 
 /** Opens the raw (multiplexed) log stream of a stopped or running container. */
