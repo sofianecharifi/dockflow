@@ -3,11 +3,20 @@
   "vcs": {
     "enabled": true,
     "clientKind": "git",
-    "useIgnoreFile": true,
-    "root": ".."
+    "useIgnoreFile": true
   },
   "files": {
-    "includes": ["**/*.js", "**/*.json", "!db", "!package-lock.json"]
+    "includes": [
+      "**/*.js",
+      "**/*.json",
+      "!**/package-lock.json",
+      "!backend/db",
+      "!frontend/js/vendor",
+      "!frontend/js/socket.io.min.js",
+      "!frontend/android",
+      "!frontend/ios",
+      "!frontend/src-tauri"
+    ]
   },
   "formatter": {
     "enabled": true,
@@ -20,16 +29,7 @@
     "rules": {
       "preset": "recommended",
       "style": {
-        "useNodejsImportProtocol": "error",
         "noParameterAssign": "error"
-      },
-      "suspicious": {
-        "noConsole": {
-          "level": "error",
-          "options": {
-            "allow": ["error", "warn", "info"]
-          }
-        }
       },
       "correctness": {
         "noUnusedFunctionParameters": "off"
@@ -55,5 +55,25 @@
     "formatter": {
       "indentWidth": 2
     }
-  }
+  },
+  "overrides": [
+    {
+      "includes": ["backend/**"],
+      "linter": {
+        "rules": {
+          "style": {
+            "useNodejsImportProtocol": "error"
+          },
+          "suspicious": {
+            "noConsole": {
+              "level": "error",
+              "options": {
+                "allow": ["error", "warn", "info"]
+              }
+            }
+          }
+        }
+      }
+    }
+  ]
 }

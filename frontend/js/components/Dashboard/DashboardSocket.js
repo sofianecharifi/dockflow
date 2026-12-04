@@ -16,9 +16,17 @@ export class DashboardSocket {
                 this.logsContainer.scrollTop = this.logsContainer.scrollHeight;
             });
             this.logsContainer.addEventListener('scroll', () => {
-                const isScrolledUp = this.logsContainer.scrollHeight - this.logsContainer.clientHeight - this.logsContainer.scrollTop > 50;
+                const isScrolledUp =
+                    this.logsContainer.scrollHeight -
+                        this.logsContainer.clientHeight -
+                        this.logsContainer.scrollTop >
+                    50;
                 if (!isScrolledUp) {
-                    this.scrollBtn.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+                    this.scrollBtn.classList.add(
+                        'opacity-0',
+                        'pointer-events-none',
+                        'translate-y-2',
+                    );
                 }
             });
         }
@@ -64,29 +72,34 @@ export class DashboardSocket {
 
         if (cpuGauge && cpuText && stats.cpu !== undefined && stats.cpu !== null) {
             cpuText.classList.remove('animate-pulse');
-            
+
             if (gsapAvailable) {
                 gsap.to(this.currentStats, {
                     cpu: stats.cpu,
                     duration: 0.8,
-                    ease: "power2.out",
+                    ease: 'power2.out',
                     onUpdate: () => {
                         const val = this.currentStats.cpu.toFixed(1);
                         cpuText.textContent = `${val}%`;
-                    }
+                    },
                 });
                 gsap.to(cpuGauge, {
                     width: `${stats.cpu}%`,
                     duration: 0.8,
-                    ease: "power2.out"
+                    ease: 'power2.out',
                 });
             } else {
                 cpuGauge.style.width = `${stats.cpu}%`;
                 cpuText.textContent = `${stats.cpu}%`;
             }
-            
-            cpuGauge.className = 'h-2.5 rounded-full ' + 
-                (stats.cpu > 85 ? 'bg-red-500 shadow-sm shadow-red-500/50' : stats.cpu > 60 ? 'bg-amber-500 shadow-sm shadow-amber-500/50' : 'bg-blue-500 shadow-sm shadow-blue-500/50');
+
+            cpuGauge.className =
+                'h-2.5 rounded-full ' +
+                (stats.cpu > 85
+                    ? 'bg-red-500 shadow-sm shadow-red-500/50'
+                    : stats.cpu > 60
+                      ? 'bg-amber-500 shadow-sm shadow-amber-500/50'
+                      : 'bg-blue-500 shadow-sm shadow-blue-500/50');
         } else if (cpuGauge && cpuText && stats.cpu === null) {
             cpuGauge.style.width = '0%';
             cpuText.textContent = 'N/A';
@@ -104,11 +117,11 @@ export class DashboardSocket {
         const ramText = document.getElementById('ram-text');
         if (ramGauge && ramText && stats.ram !== undefined && stats.ram !== null) {
             ramText.classList.remove('animate-pulse');
-            
+
             const renderRamText = (val) => {
                 let text = `${val.toFixed(1)}%`;
                 if (stats.totalRam) {
-                    const gb = (stats.totalRam / (1024 ** 3)).toFixed(1);
+                    const gb = (stats.totalRam / 1024 ** 3).toFixed(1);
                     text += ` (sur ${gb} Go)`;
                 }
                 ramText.textContent = text;
@@ -118,21 +131,26 @@ export class DashboardSocket {
                 gsap.to(this.currentStats, {
                     ram: stats.ram,
                     duration: 0.8,
-                    ease: "power2.out",
-                    onUpdate: () => renderRamText(this.currentStats.ram)
+                    ease: 'power2.out',
+                    onUpdate: () => renderRamText(this.currentStats.ram),
                 });
                 gsap.to(ramGauge, {
                     width: `${stats.ram}%`,
                     duration: 0.8,
-                    ease: "power2.out"
+                    ease: 'power2.out',
                 });
             } else {
                 ramGauge.style.width = `${stats.ram}%`;
                 renderRamText(stats.ram);
             }
-            
-            ramGauge.className = 'h-2.5 rounded-full ' + 
-                (stats.ram > 85 ? 'bg-red-500 shadow-sm shadow-red-500/50' : stats.ram > 60 ? 'bg-amber-500 shadow-sm shadow-amber-500/50' : 'bg-emerald-500 shadow-sm shadow-emerald-500/50');
+
+            ramGauge.className =
+                'h-2.5 rounded-full ' +
+                (stats.ram > 85
+                    ? 'bg-red-500 shadow-sm shadow-red-500/50'
+                    : stats.ram > 60
+                      ? 'bg-amber-500 shadow-sm shadow-amber-500/50'
+                      : 'bg-emerald-500 shadow-sm shadow-emerald-500/50');
         } else if (ramGauge && ramText && stats.ram === null) {
             ramGauge.style.width = '0%';
             ramText.textContent = 'N/A';
@@ -145,14 +163,14 @@ export class DashboardSocket {
             const text = typeof data === 'string' ? data : data.text;
             const type = typeof data === 'string' ? 'stderr' : data.type;
             const span = document.createElement('span');
-            
+
             if (type === 'stderr') {
                 span.classList.add('text-red-400');
                 span.textContent = text;
             } else {
                 span.classList.add('text-slate-200');
                 const tokens = text.split(/(ERROR|WARN|WARNING|INFO)/g);
-                tokens.forEach(token => {
+                tokens.forEach((token) => {
                     if (token === 'ERROR') {
                         const errSpan = document.createElement('span');
                         errSpan.className = 'text-red-400 font-bold';
@@ -181,12 +199,26 @@ export class DashboardSocket {
             }
 
             if (this.logsContainer) {
-                const isScrolledUp = this.logsContainer.scrollHeight - this.logsContainer.clientHeight - this.logsContainer.scrollTop > 50;
-                
+                const isScrolledUp =
+                    this.logsContainer.scrollHeight -
+                        this.logsContainer.clientHeight -
+                        this.logsContainer.scrollTop >
+                    50;
+
                 if (isScrolledUp) {
-                    if (this.scrollBtn) this.scrollBtn.classList.remove('opacity-0', 'pointer-events-none', 'translate-y-2');
+                    if (this.scrollBtn)
+                        this.scrollBtn.classList.remove(
+                            'opacity-0',
+                            'pointer-events-none',
+                            'translate-y-2',
+                        );
                 } else {
-                    if (this.scrollBtn) this.scrollBtn.classList.add('opacity-0', 'pointer-events-none', 'translate-y-2');
+                    if (this.scrollBtn)
+                        this.scrollBtn.classList.add(
+                            'opacity-0',
+                            'pointer-events-none',
+                            'translate-y-2',
+                        );
                     this.logsContainer.scrollTop = this.logsContainer.scrollHeight;
                 }
             }

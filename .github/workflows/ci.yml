@@ -1,13 +1,22 @@
-name: Backend CI
+name: CI
 
 on:
   push:
-    paths: ["backend/**", ".github/workflows/backend-ci.yml"]
   pull_request:
-    paths: ["backend/**", ".github/workflows/backend-ci.yml"]
 
 jobs:
-  check:
+  lint:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npx biome ci .
+
+  test:
     runs-on: ubuntu-latest
     defaults:
       run:
@@ -20,7 +29,6 @@ jobs:
           cache: npm
           cache-dependency-path: backend/package-lock.json
       - run: npm ci
-      - run: npm run lint
       # GitHub runners ship a Docker daemon: the Docker tests must run, not be skipped.
       - run: npm test
         env:

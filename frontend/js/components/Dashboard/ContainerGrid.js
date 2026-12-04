@@ -1,5 +1,5 @@
-import { createContainerCard, createEmptyStateCard } from '../card.js';
 import { getContainers } from '../../api/containers.api.js';
+import { createContainerCard, createEmptyStateCard } from '../card.js';
 
 export class ContainerGrid {
     constructor() {
@@ -24,17 +24,17 @@ export class ContainerGrid {
 
         if (this.filterGroup) {
             const filterBtns = this.filterGroup.querySelectorAll('button');
-            filterBtns.forEach(btn => {
+            filterBtns.forEach((btn) => {
                 btn.addEventListener('click', (e) => {
-                    filterBtns.forEach(b => {
+                    filterBtns.forEach((b) => {
                         b.classList.remove('bg-slate-700', 'text-white', 'shadow-sm');
                         b.classList.add('text-slate-400');
                     });
-                    
+
                     const clickedBtn = e.target;
                     clickedBtn.classList.remove('text-slate-400');
                     clickedBtn.classList.add('bg-slate-700', 'text-white', 'shadow-sm');
-                    
+
                     this.currentFilter = clickedBtn.dataset.filter;
                     this.applyFilters();
                 });
@@ -51,7 +51,7 @@ export class ContainerGrid {
         if (!this.grid) return;
 
         this.grid.replaceChildren();
-        
+
         this.allContainers.forEach((container) => {
             const cardElement = createContainerCard(container);
             this.grid.appendChild(cardElement);
@@ -61,24 +61,31 @@ export class ContainerGrid {
 
         // Animation de chargement initial via GSAP au lieu du CSS Tailwind
         if (typeof gsap !== 'undefined') {
-            const visibleCards = Array.from(this.grid.children).filter(el => !el.classList.contains('hidden'));
+            const visibleCards = Array.from(this.grid.children).filter(
+                (el) => !el.classList.contains('hidden'),
+            );
             if (visibleCards.length > 0) {
                 // Supprimer les transitions CSS temporairement pour éviter le conflit GSAP/Tailwind
-                visibleCards.forEach(el => el.classList.remove('transition-all', 'duration-300'));
+                for (const el of visibleCards) {
+                    el.classList.remove('transition-all', 'duration-300');
+                }
 
-                gsap.fromTo(visibleCards, 
-                    { opacity: 0, y: 30 }, 
-                    { 
-                        opacity: 1, 
-                        y: 0, 
-                        duration: 0.5, 
-                        stagger: 0.08, 
-                        ease: "power2.out",
-                        onComplete: function() {
+                gsap.fromTo(
+                    visibleCards,
+                    { opacity: 0, y: 30 },
+                    {
+                        opacity: 1,
+                        y: 0,
+                        duration: 0.5,
+                        stagger: 0.08,
+                        ease: 'power2.out',
+                        onComplete: function () {
                             // Restaurer les transitions pour le survol (hover)
-                            this.targets().forEach(el => el.classList.add('transition-all', 'duration-300'));
-                        }
-                    }
+                            for (const el of this.targets()) {
+                                el.classList.add('transition-all', 'duration-300');
+                            }
+                        },
+                    },
                 );
             }
         }
@@ -90,29 +97,33 @@ export class ContainerGrid {
         let visibleCount = 0;
         const cards = Array.from(this.grid.querySelectorAll('[data-container-id]'));
         let emptyStateCard = this.grid.querySelector('#empty-state-card');
-        
-        const flipAvailable = typeof Flip !== 'undefined' && typeof gsap !== 'undefined' && !skipAnimation;
+
+        const flipAvailable =
+            typeof Flip !== 'undefined' && typeof gsap !== 'undefined' && !skipAnimation;
         let state;
-        
+
         const allItems = [...cards];
         if (emptyStateCard) allItems.push(emptyStateCard);
 
         if (flipAvailable) {
-            const visibleElements = allItems.filter(el => !el.classList.contains('hidden'));
+            const visibleElements = allItems.filter((el) => !el.classList.contains('hidden'));
             state = Flip.getState(visibleElements);
         }
 
-        cards.forEach(card => {
+        cards.forEach((card) => {
             const containerId = card.dataset.containerId;
-            const container = this.allContainers.find(c => c.id === containerId);
+            const container = this.allContainers.find((c) => c.id === containerId);
             if (!container) return;
 
-            const matchesSearch = (container.name || '').toLowerCase().includes(this.currentSearchTerm.toLowerCase());
+            const matchesSearch = (container.name || '')
+                .toLowerCase()
+                .includes(this.currentSearchTerm.toLowerCase());
             const isRunning = container.state === 'running';
-            const matchesFilter = this.currentFilter === 'all' || 
-                                  (this.currentFilter === 'running' && isRunning) || 
-                                  (this.currentFilter === 'stopped' && !isRunning);
-            
+            const matchesFilter =
+                this.currentFilter === 'all' ||
+                (this.currentFilter === 'running' && isRunning) ||
+                (this.currentFilter === 'stopped' && !isRunning);
+
             if (matchesSearch && matchesFilter) {
                 card.classList.remove('hidden');
                 visibleCount++;
@@ -122,7 +133,10 @@ export class ContainerGrid {
         });
 
         if (visibleCount === 0) {
-            const message = this.allContainers.length === 0 ? "Aucune application détectée" : "Aucune application ne correspond à vos critères";
+            const message =
+                this.allContainers.length === 0
+                    ? 'Aucune application détectée'
+                    : 'Aucune application ne correspond à vos critères';
             if (!emptyStateCard) {
                 emptyStateCard = createEmptyStateCard(message);
                 emptyStateCard.id = 'empty-state-card';
@@ -138,25 +152,37 @@ export class ContainerGrid {
                 emptyStateCard.classList.add('hidden');
             }
         }
-        
+
         if (flipAvailable && state) {
             // Targets: elements that are NOW visible OR were visible in state (so Flip can animate leaving ones)
-            const targets = allItems.filter(el => !el.classList.contains('hidden') || state.targets.includes(el));
-            
+            const targets = allItems.filter(
+                (el) => !el.classList.contains('hidden') || state.targets.includes(el),
+            );
+
             // Supprimer temporairement les transitions CSS pour éviter les conflits avec GSAP
-            targets.forEach(el => el.classList.remove('transition-all', 'duration-300'));
-            
+            for (const el of targets) {
+                el.classList.remove('transition-all', 'duration-300');
+            }
+
             Flip.from(state, {
                 targets: targets,
                 duration: 0.4,
-                ease: "power2.out",
+                ease: 'power2.out',
                 absoluteOnLeave: true, // Prevents grid collapse
-                onEnter: elements => gsap.fromTo(elements, {opacity: 0, scale: 0.95}, {opacity: 1, scale: 1, duration: 0.4}),
-                onLeave: elements => gsap.to(elements, {opacity: 0, scale: 0.95, duration: 0.4}),
+                onEnter: (elements) =>
+                    gsap.fromTo(
+                        elements,
+                        { opacity: 0, scale: 0.95 },
+                        { opacity: 1, scale: 1, duration: 0.4 },
+                    ),
+                onLeave: (elements) =>
+                    gsap.to(elements, { opacity: 0, scale: 0.95, duration: 0.4 }),
                 onComplete: () => {
                     // Restaurer les transitions pour le survol (hover) une fois l'animation GSAP terminée
-                    targets.forEach(el => el.classList.add('transition-all', 'duration-300'));
-                }
+                    for (const el of targets) {
+                        el.classList.add('transition-all', 'duration-300');
+                    }
+                },
             });
         }
     }
@@ -166,8 +192,8 @@ export class ContainerGrid {
 
         let stateChanged = false;
 
-        containers.forEach(container => {
-            const index = this.allContainers.findIndex(c => c.id === container.id);
+        containers.forEach((container) => {
+            const index = this.allContainers.findIndex((c) => c.id === container.id);
             if (index !== -1) {
                 if (this.allContainers[index].state !== container.state) {
                     stateChanged = true;
@@ -208,14 +234,18 @@ export class ContainerGrid {
                 const badgePing = card.querySelector('.animate-ping');
 
                 if (isRunning) {
-                    if (badgeDot) badgeDot.className = 'relative inline-flex rounded-full h-3 w-3 bg-emerald-500';
+                    if (badgeDot)
+                        badgeDot.className =
+                            'relative inline-flex rounded-full h-3 w-3 bg-emerald-500';
                     if (!badgePing && badgeDot) {
                         const newPing = document.createElement('span');
-                        newPing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
+                        newPing.className =
+                            'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
                         badgeDot.parentElement.insertBefore(newPing, badgeDot);
                     }
                 } else {
-                    if (badgeDot) badgeDot.className = 'relative inline-flex rounded-full h-3 w-3 bg-red-500';
+                    if (badgeDot)
+                        badgeDot.className = 'relative inline-flex rounded-full h-3 w-3 bg-red-500';
                     if (badgePing) badgePing.remove();
                 }
             }
@@ -224,8 +254,14 @@ export class ContainerGrid {
         if (this.allContainers.length !== containers.length) {
             this.fetchAndRender();
         } else {
-            const currentIds = this.allContainers.map(c => c.id).sort().join(',');
-            const newIds = containers.map(c => c.id).sort().join(',');
+            const currentIds = this.allContainers
+                .map((c) => c.id)
+                .sort()
+                .join(',');
+            const newIds = containers
+                .map((c) => c.id)
+                .sort()
+                .join(',');
             if (currentIds !== newIds) {
                 this.fetchAndRender();
             } else if (stateChanged) {
@@ -239,6 +275,6 @@ export class ContainerGrid {
         const k = 1024;
         const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
         const i = Math.floor(Math.log(bytes) / Math.log(k));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+        return `${parseFloat((bytes / k ** i).toFixed(2))} ${sizes[i]}`;
     }
 }

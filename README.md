@@ -42,11 +42,13 @@ trusted network or behind HTTPS, and keep the number of admin accounts small.
 ## Development
 
 ```bash
+npm install                 # repo root: Biome + pre-commit hook
+npm run lint                # format and lint check, backend and frontend
+
 cd backend
 npm install
-npm run dev     # http://localhost:3000, reloads on change
-npm run lint
-npm test
+npm run dev                 # http://localhost:3000, reloads on change
+npm test                    # unit + integration (Docker tests skip without a daemon)
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the code conventions and

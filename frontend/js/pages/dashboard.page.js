@@ -1,9 +1,9 @@
 import '../theme.js';
-import { getToken, clearToken, fetchUserProfile, getInitials } from '../auth.store.js';
-import { Dropdown } from '../components/UI/Dropdown.js';
-import { ContainerGrid } from '../components/Dashboard/ContainerGrid.js';
+import { clearToken, fetchUserProfile, getInitials, getToken } from '../auth.store.js';
 import { ContainerActions } from '../components/Dashboard/ContainerActions.js';
+import { ContainerGrid } from '../components/Dashboard/ContainerGrid.js';
 import { DashboardSocket } from '../components/Dashboard/DashboardSocket.js';
+import { Dropdown } from '../components/UI/Dropdown.js';
 
 class DashboardPage {
     constructor() {
@@ -30,7 +30,7 @@ class DashboardPage {
         // Dashboard sub-systems
         this.grid = new ContainerGrid();
         this.socketManager = new DashboardSocket(this.grid);
-        
+
         // Pass a getter for the raw socket to the actions (needed for logs modal)
         this.actions = new ContainerActions(this.grid, () => this.socketManager.socket);
     }
@@ -44,7 +44,7 @@ class DashboardPage {
     async handleLogout() {
         try {
             const API_BASE = localStorage.getItem('dockflow_api_url') || '';
-            await fetch(API_BASE + '/api/auth/logout', { method: 'POST', credentials: 'include' });
+            await fetch(`${API_BASE}/api/auth/logout`, { method: 'POST', credentials: 'include' });
         } catch (e) {
             console.error('Logout error', e);
         } finally {
@@ -57,13 +57,12 @@ class DashboardPage {
         try {
             // Setup WebSocket
             this.socketManager.connect();
-            
+
             // Fetch initial data
             await this.grid.fetchAndRender();
-            
+
             // Setup User Profile and Permissions
             await this.setupProfile();
-
         } catch (error) {
             console.error("Erreur lors de l'initialisation du tableau de bord :", error);
             if (error.message === 'Session expirée') {

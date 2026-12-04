@@ -2,7 +2,7 @@ export class Dropdown {
     constructor(buttonId, dropdownId) {
         this.button = document.getElementById(buttonId);
         this.dropdown = document.getElementById(dropdownId);
-        
+
         if (this.button && this.dropdown) {
             this.initEvents();
         }

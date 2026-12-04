@@ -1,5 +1,5 @@
 import '../theme.js';
-import { setupAdminRequest, checkSetupStatusRequest } from '../api/auth.api.js';
+import { checkSetupStatusRequest, setupAdminRequest } from '../api/auth.api.js';
 
 class SetupPage {
     constructor() {
@@ -12,11 +12,12 @@ class SetupPage {
         try {
             const { setupRequired } = await checkSetupStatusRequest();
             if (!setupRequired) {
-                document.title = "404 Not Found";
-                document.body.innerHTML = '<div style="display:flex; height:100vh; align-items:center; justify-content:center; color:white; font-family:sans-serif; background-color: #0f172a;"><h1 style="font-size: 2rem; font-weight: bold;">404 - Page Introuvable</h1></div>';
+                document.title = '404 Not Found';
+                document.body.innerHTML =
+                    '<div style="display:flex; height:100vh; align-items:center; justify-content:center; color:white; font-family:sans-serif; background-color: #0f172a;"><h1 style="font-size: 2rem; font-weight: bold;">404 - Page Introuvable</h1></div>';
             }
         } catch (e) {
-            console.error("Erreur de vérification du setup:", e);
+            console.error('Erreur de vérification du setup:', e);
         }
     }
 
@@ -31,7 +32,8 @@ class SetupPage {
         if (!this.messageDiv && this.form) {
             this.messageDiv = document.createElement('div');
             this.messageDiv.id = 'message-div';
-            this.messageDiv.className = 'text-sm font-medium mb-4 text-center hidden p-3 rounded-lg';
+            this.messageDiv.className =
+                'text-sm font-medium mb-4 text-center hidden p-3 rounded-lg';
             this.form.prepend(this.messageDiv);
         }
     }
@@ -52,10 +54,10 @@ class SetupPage {
             btn.addEventListener('click', () => {
                 const type = input.getAttribute('type') === 'password' ? 'text' : 'password';
                 input.setAttribute('type', type);
-                
+
                 const eyeIcon = btn.querySelector('.eye-icon');
                 const eyeOffIcon = btn.querySelector('.eye-off-icon');
-                
+
                 if (type === 'text') {
                     if (eyeIcon) eyeIcon.classList.add('hidden');
                     if (eyeOffIcon) eyeOffIcon.classList.remove('hidden');
@@ -69,10 +71,15 @@ class SetupPage {
 
     async handleSubmit(e) {
         e.preventDefault();
-        
+
         // reset message
         this.messageDiv.classList.add('hidden');
-        this.messageDiv.classList.remove('bg-red-500/10', 'text-red-500', 'bg-green-500/10', 'text-green-500');
+        this.messageDiv.classList.remove(
+            'bg-red-500/10',
+            'text-red-500',
+            'bg-green-500/10',
+            'text-green-500',
+        );
         this.messageDiv.textContent = '';
 
         const email = this.emailInput.value;
@@ -80,14 +87,14 @@ class SetupPage {
         const passwordConfirm = this.passwordConfirmInput.value;
 
         if (password !== passwordConfirm) {
-            this.messageDiv.textContent = "Les mots de passe ne correspondent pas.";
+            this.messageDiv.textContent = 'Les mots de passe ne correspondent pas.';
             this.messageDiv.classList.add('bg-red-500/10', 'text-red-500');
             this.messageDiv.classList.remove('hidden');
             return;
         }
 
         if (password.length < 8) {
-            this.messageDiv.textContent = "Le mot de passe doit contenir au moins 8 caractères.";
+            this.messageDiv.textContent = 'Le mot de passe doit contenir au moins 8 caractères.';
             this.messageDiv.classList.add('bg-red-500/10', 'text-red-500');
             this.messageDiv.classList.remove('hidden');
             return;
@@ -95,21 +102,22 @@ class SetupPage {
 
         try {
             const data = await setupAdminRequest(email, password);
-            
-            this.messageDiv.textContent = data.message || 'Compte admin créé avec succès ! Redirection...';
+
+            this.messageDiv.textContent =
+                data.message || 'Compte admin créé avec succès ! Redirection...';
             this.messageDiv.classList.add('bg-green-500/10', 'text-green-500');
             this.messageDiv.classList.remove('hidden');
 
             this.emailInput.blur();
             this.passwordInput.blur();
-            
+
             setTimeout(() => {
                 window.location.href = 'login.html';
             }, 1500);
-            
         } catch (error) {
             console.error('Erreur lors de la création:', error);
-            this.messageDiv.textContent = error.message || 'Erreur lors de la création du compte administrateur.';
+            this.messageDiv.textContent =
+                error.message || 'Erreur lors de la création du compte administrateur.';
             this.messageDiv.classList.add('bg-red-500/10', 'text-red-500');
             this.messageDiv.classList.remove('hidden');
         }

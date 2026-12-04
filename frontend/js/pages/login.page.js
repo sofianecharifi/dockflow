@@ -1,6 +1,6 @@
 import '../theme.js';
-import { loginRequest, checkSetupStatusRequest } from '../api/auth.api.js';
-import { saveToken, getToken } from '../auth.store.js';
+import { checkSetupStatusRequest, loginRequest } from '../api/auth.api.js';
+import { getToken, saveToken } from '../auth.store.js';
 
 class LoginPage {
     constructor() {
@@ -8,7 +8,7 @@ class LoginPage {
             window.location.href = 'index.html';
             return;
         }
-        
+
         this.initDOM();
         this.initEvents();
         this.checkSetup();
@@ -19,7 +19,7 @@ class LoginPage {
         this.emailInput = document.getElementById('email');
         this.passwordInput = document.getElementById('password');
         this.togglePasswordBtn = document.getElementById('toggle-password');
-        
+
         // Setup error banner
         this.errorDiv = document.getElementById('error-message');
         if (!this.errorDiv && this.form) {
@@ -54,10 +54,10 @@ class LoginPage {
     togglePasswordVisibility() {
         const type = this.passwordInput.getAttribute('type') === 'password' ? 'text' : 'password';
         this.passwordInput.setAttribute('type', type);
-        
+
         const eyeIcon = this.togglePasswordBtn.querySelector('#eye-icon');
         const eyeOffIcon = this.togglePasswordBtn.querySelector('#eye-off-icon');
-        
+
         if (type === 'text') {
             eyeIcon.classList.add('hidden');
             eyeOffIcon.classList.remove('hidden');
@@ -69,7 +69,7 @@ class LoginPage {
 
     async handleLogin(e) {
         e.preventDefault();
-        
+
         this.errorDiv.classList.add('hidden');
         this.errorDiv.textContent = '';
 
@@ -78,19 +78,19 @@ class LoginPage {
 
         try {
             const data = await loginRequest(email, password);
-            
-            if (data && data.token) {
+
+            if (data?.token) {
                 saveToken(data.token);
             }
 
             this.emailInput.blur();
             this.passwordInput.blur();
-            
+
             window.location.href = 'index.html';
-            
         } catch (error) {
             console.error('Erreur lors de la connexion :', error);
-            this.errorDiv.textContent = error.message || 'Erreur de connexion. Vérifiez vos identifiants.';
+            this.errorDiv.textContent =
+                error.message || 'Erreur de connexion. Vérifiez vos identifiants.';
             this.errorDiv.classList.remove('hidden');
         }
     }

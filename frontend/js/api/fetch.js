@@ -1,6 +1,7 @@
-import { getToken, saveToken, clearToken } from '../auth.store.js';
+import { clearToken, getToken, saveToken } from '../auth.store.js';
 
-const isApp = window.Capacitor || window.__TAURI__ || (window.navigator && window.navigator.userAgent.includes('Electron'));
+const isApp =
+    window.Capacitor || window.__TAURI__ || window.navigator?.userAgent.includes('Electron');
 export let API_BASE = '';
 if (isApp) {
     API_BASE = localStorage.getItem('dockflow_api_url');
@@ -10,7 +11,9 @@ let isRefreshing = false;
 let refreshSubscribers = [];
 
 function onRefreshed(token) {
-    refreshSubscribers.forEach(cb => cb(token));
+    for (const cb of refreshSubscribers) {
+        cb(token);
+    }
     refreshSubscribers = [];
 }
 
@@ -19,14 +22,14 @@ function onRefreshed(token) {
  * and attempts to refresh the token on a 401 response.
  */
 export async function fetchWithAuth(url, options = {}) {
-    let token = getToken();
-    
+    const token = getToken();
+
     // Add default headers
     options.headers = options.headers || {};
     if (token) {
-        options.headers['Authorization'] = `Bearer ${token}`;
+        options.headers.Authorization = `Bearer ${token}`;
     }
-    
+
     // Always include credentials to send cookies (like refresh token)
     options.credentials = 'include';
 
@@ -37,15 +40,15 @@ export async function fetchWithAuth(url, options = {}) {
         if (!isRefreshing) {
             isRefreshing = true;
             try {
-                const refreshRes = await fetch(`${API_BASE}/api/auth/refresh`, { 
-                    method: 'POST', 
-                    credentials: 'include' 
+                const refreshRes = await fetch(`${API_BASE}/api/auth/refresh`, {
+                    method: 'POST',
+                    credentials: 'include',
                 });
-                
+
                 if (!refreshRes.ok) {
                     throw new Error('Refresh failed');
                 }
-                
+
                 const data = await refreshRes.json();
                 if (data.token) {
                     saveToken(data.token);
@@ -54,7 +57,7 @@ export async function fetchWithAuth(url, options = {}) {
                     throw new Error('No token returned');
                 }
             } catch (err) {
-                console.error("Token refresh failed", err);
+                console.error('Token refresh failed', err);
                 clearToken();
                 // Redirect to login if token refresh fails completely
                 if (!window.location.href.includes('login.html')) {
@@ -67,13 +70,13 @@ export async function fetchWithAuth(url, options = {}) {
         }
 
         // Wait for the token refresh process to finish
-        const newToken = await new Promise(resolve => {
+        const newToken = await new Promise((resolve) => {
             refreshSubscribers.push(resolve);
         });
 
         if (newToken) {
             // Update the header with the new token and retry the request
-            options.headers['Authorization'] = `Bearer ${newToken}`;
+            options.headers.Authorization = `Bearer ${newToken}`;
             response = await fetch(url, options);
         }
     }

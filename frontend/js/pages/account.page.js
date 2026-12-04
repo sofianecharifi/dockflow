@@ -1,10 +1,18 @@
-import { getToken, clearToken, fetchUserProfile, updateUserProfile, updatePassword, deleteAccount, getInitials } from '../auth.store.js';
 import { fetchWithAuth } from '../api/fetch.js';
+import {
+    clearToken,
+    deleteAccount,
+    fetchUserProfile,
+    getInitials,
+    getToken,
+    updatePassword,
+    updateUserProfile,
+} from '../auth.store.js';
 import { showToast } from '../components/toast.js';
-import { applyTheme } from '../theme.js';
 import { Dropdown } from '../components/UI/Dropdown.js';
 import { Tabs } from '../components/UI/Tabs.js';
 import { Toggle } from '../components/UI/Toggle.js';
+import { applyTheme } from '../theme.js';
 
 class AccountPage {
     constructor() {
@@ -25,10 +33,10 @@ class AccountPage {
     initComponents() {
         this.userMenu = new Dropdown('user-menu-btn', 'user-dropdown');
         this.tabs = new Tabs('.tab-btn', '.tab-content');
-        
+
         // UI Toggles (visual)
         this.uiToggles = new Toggle('[role="switch"]:not(#absolute-dark-toggle)');
-        
+
         // Dark Mode Toggle
         const isDark = localStorage.getItem('absolute_dark_mode') === 'true';
         this.darkModeToggle = new Toggle('#absolute-dark-toggle', (toggle, isChecked) => {
@@ -58,7 +66,7 @@ class AccountPage {
         this.saveProfileBtn = document.getElementById('save-profile-btn');
         this.bigAvatar = document.getElementById('big-avatar-text');
         this.headerAvatar = document.getElementById('header-avatar-container');
-        
+
         // Password DOM
         this.passwordForm = document.getElementById('password-form');
         this.currentPasswordInput = document.getElementById('current-password');
@@ -74,16 +82,16 @@ class AccountPage {
         this.userModalForm = document.getElementById('user-modal-form');
         this.modalError = document.getElementById('modal-user-error');
         this.modalTitle = document.getElementById('user-modal-title');
-        
+
         this.modalFields = {
             id: document.getElementById('modal-user-id'),
             username: document.getElementById('modal-user-username'),
             email: document.getElementById('modal-user-email'),
             role: document.getElementById('modal-user-role'),
             password: document.getElementById('modal-user-password'),
-            passwordHint: document.getElementById('modal-password-hint')
+            passwordHint: document.getElementById('modal-password-hint'),
         };
-        
+
         // Delete Account DOM
         this.deleteMyAccountBtn = document.getElementById('delete-my-account-btn');
         this.deleteAccountModal = document.getElementById('delete-account-modal');
@@ -110,10 +118,16 @@ class AccountPage {
         }
 
         // Admin Modals
-        document.getElementById('add-user-btn')?.addEventListener('click', () => this.openUserModal());
-        document.getElementById('close-user-modal-btn')?.addEventListener('click', () => this.closeUserModal());
-        document.getElementById('cancel-user-modal-btn')?.addEventListener('click', () => this.closeUserModal());
-        
+        document
+            .getElementById('add-user-btn')
+            ?.addEventListener('click', () => this.openUserModal());
+        document
+            .getElementById('close-user-modal-btn')
+            ?.addEventListener('click', () => this.closeUserModal());
+        document
+            .getElementById('cancel-user-modal-btn')
+            ?.addEventListener('click', () => this.closeUserModal());
+
         if (this.userModalForm) {
             this.userModalForm.addEventListener('submit', (e) => this.handleUserModalSubmit(e));
         }
@@ -122,18 +136,24 @@ class AccountPage {
         if (this.deleteMyAccountBtn) {
             this.deleteMyAccountBtn.addEventListener('click', () => this.openDeleteAccountModal());
         }
-        document.getElementById('close-delete-modal-btn')?.addEventListener('click', () => this.closeDeleteAccountModal());
-        document.getElementById('cancel-delete-modal-btn')?.addEventListener('click', () => this.closeDeleteAccountModal());
-        
+        document
+            .getElementById('close-delete-modal-btn')
+            ?.addEventListener('click', () => this.closeDeleteAccountModal());
+        document
+            .getElementById('cancel-delete-modal-btn')
+            ?.addEventListener('click', () => this.closeDeleteAccountModal());
+
         if (this.deleteAccountForm) {
-            this.deleteAccountForm.addEventListener('submit', (e) => this.handleDeleteAccountSubmit(e));
+            this.deleteAccountForm.addEventListener('submit', (e) =>
+                this.handleDeleteAccountSubmit(e),
+            );
         }
     }
 
     async handleLogout() {
         try {
             const API_BASE = localStorage.getItem('dockflow_api_url') || '';
-            await fetchWithAuth(API_BASE + '/api/auth/logout', { method: 'POST' });
+            await fetchWithAuth(`${API_BASE}/api/auth/logout`, { method: 'POST' });
         } catch (e) {
             console.error('Logout error', e);
         } finally {
@@ -230,13 +250,13 @@ class AccountPage {
     openDeleteAccountModal() {
         this.deleteAccountError.classList.add('hidden');
         this.deleteAccountForm.reset();
-        
+
         this.deleteAccountModal.classList.remove('hidden');
         this.deleteAccountModal.classList.add('flex');
-        
+
         // trigger reflow
         void this.deleteAccountModal.offsetWidth;
-        
+
         this.deleteAccountBackdrop.classList.remove('opacity-0');
         this.deleteAccountContent.classList.remove('opacity-0', 'scale-95');
     }
@@ -253,7 +273,7 @@ class AccountPage {
     async handleDeleteAccountSubmit(e) {
         e.preventDefault();
         this.deleteAccountError.classList.add('hidden');
-        
+
         const password = this.deleteAccountPasswordInput.value;
         if (!password) {
             this.deleteAccountError.textContent = 'Veuillez saisir votre mot de passe.';
@@ -268,16 +288,15 @@ class AccountPage {
 
         try {
             await deleteAccount(password);
-            
+
             this.closeDeleteAccountModal();
             showToast('Compte supprimé avec succès.', 'success');
-            
+
             // Redirect to login (like logout)
             clearToken();
             setTimeout(() => {
                 window.location.href = 'login.html';
             }, 1500);
-
         } catch (err) {
             this.deleteAccountError.textContent = err.message;
             this.deleteAccountError.classList.remove('hidden');
@@ -291,8 +310,8 @@ class AccountPage {
     async loadUsers() {
         try {
             const API_BASE = localStorage.getItem('dockflow_api_url') || '';
-            const res = await fetchWithAuth(API_BASE + '/api/users', { 
-                method: 'GET'
+            const res = await fetchWithAuth(`${API_BASE}/api/users`, {
+                method: 'GET',
             });
             if (!res.ok) throw new Error('Erreur chargement utilisateurs');
             this.allUsers = await res.json();
@@ -306,16 +325,18 @@ class AccountPage {
     renderUsersTable() {
         if (!this.usersTableBody) return;
         this.usersTableBody.innerHTML = '';
-        this.allUsers.forEach(user => {
-            const roleBadge = user.role === 'admin' 
-                ? '<span class="px-2 py-1 text-xs font-medium rounded-md bg-purple-500/10 text-purple-400 border border-purple-500/20">Admin</span>'
-                : '<span class="px-2 py-1 text-xs font-medium rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">User</span>';
-            
-            const deleteButtonHtml = user.id !== this.currentUserId
-                ? `<button class="delete-user-btn text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" data-id="${user.id}">
+        this.allUsers.forEach((user) => {
+            const roleBadge =
+                user.role === 'admin'
+                    ? '<span class="px-2 py-1 text-xs font-medium rounded-md bg-purple-500/10 text-purple-400 border border-purple-500/20">Admin</span>'
+                    : '<span class="px-2 py-1 text-xs font-medium rounded-md bg-blue-500/10 text-blue-400 border border-blue-500/20">User</span>';
+
+            const deleteButtonHtml =
+                user.id !== this.currentUserId
+                    ? `<button class="delete-user-btn text-slate-500 hover:text-red-400 transition-colors opacity-0 group-hover:opacity-100" data-id="${user.id}">
                         <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 7l-.867 12.142A2 2 0 0116.138 21H7.862a2 2 0 01-1.995-1.858L5 7m5 4v6m4-6v6m1-10V4a1 1 0 00-1-1h-4a1 1 0 00-1 1v3M4 7h16"></path></svg>
                     </button>`
-                : '';
+                    : '';
 
             const isCurrentUser = user.id === this.currentUserId;
             const tr = document.createElement('tr');
@@ -333,17 +354,17 @@ class AccountPage {
                     ${deleteButtonHtml}
                 </td>
             `;
-            
+
             tr.addEventListener('click', (e) => {
-                if(e.target.closest('.delete-user-btn')) return;
-                if(isCurrentUser) return;
+                if (e.target.closest('.delete-user-btn')) return;
+                if (isCurrentUser) return;
                 this.openUserModal(user);
             });
-            
+
             this.usersTableBody.appendChild(tr);
         });
 
-        document.querySelectorAll('.delete-user-btn').forEach(btn => {
+        document.querySelectorAll('.delete-user-btn').forEach((btn) => {
             btn.addEventListener('click', async (e) => {
                 const id = e.currentTarget.dataset.id;
                 if (confirm('Êtes-vous sûr de vouloir supprimer cet utilisateur ?')) {
@@ -365,7 +386,7 @@ class AccountPage {
             this.modalFields.password.required = false;
             this.modalFields.passwordHint.classList.remove('hidden');
         } else {
-            this.modalTitle.textContent = "Ajouter un utilisateur";
+            this.modalTitle.textContent = 'Ajouter un utilisateur';
             this.userModalForm.reset();
             this.modalFields.id.value = '';
             this.modalFields.password.required = true;
@@ -374,10 +395,10 @@ class AccountPage {
 
         this.userModal.classList.remove('hidden');
         this.userModal.classList.add('flex');
-        
+
         // trigger reflow
         void this.userModal.offsetWidth;
-        
+
         this.userModalBackdrop.classList.remove('opacity-0');
         this.userModalContent.classList.remove('opacity-0', 'scale-95');
     }
@@ -394,13 +415,13 @@ class AccountPage {
     async handleUserModalSubmit(e) {
         e.preventDefault();
         this.modalError.classList.add('hidden');
-        
+
         const id = this.modalFields.id.value;
         const data = {
             username: this.modalFields.username.value,
             email: this.modalFields.email.value,
             role: this.modalFields.role.value,
-            password: this.modalFields.password.value
+            password: this.modalFields.password.value,
         };
 
         try {
@@ -411,13 +432,13 @@ class AccountPage {
             const res = await fetchWithAuth(url, {
                 method,
                 headers: {
-                    'Content-Type': 'application/json'
+                    'Content-Type': 'application/json',
                 },
-                body: JSON.stringify(data)
+                body: JSON.stringify(data),
             });
 
             const result = await res.json();
-            
+
             if (!res.ok) {
                 throw new Error(result.message || 'Erreur API');
             }
@@ -425,7 +446,6 @@ class AccountPage {
             showToast(id ? 'Utilisateur modifié' : 'Utilisateur créé', 'success');
             this.closeUserModal();
             this.loadUsers();
-
         } catch (err) {
             this.modalError.textContent = err.message;
             this.modalError.classList.remove('hidden');
@@ -436,11 +456,11 @@ class AccountPage {
         try {
             const API_BASE = localStorage.getItem('dockflow_api_url') || '';
             const res = await fetchWithAuth(`${API_BASE}/api/users/${id}`, {
-                method: 'DELETE'
+                method: 'DELETE',
             });
             const result = await res.json();
             if (!res.ok) throw new Error(result.message || 'Erreur API');
-            
+
             showToast('Utilisateur supprimé', 'success');
             this.loadUsers();
         } catch (e) {

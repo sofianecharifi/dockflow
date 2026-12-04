@@ -3,17 +3,41 @@
 DockFlow doit rester **léger et utile** : chaque dépendance, chaque fichier et chaque
 ligne doivent justifier leur présence. En cas de doute, on n'ajoute pas.
 
-## Commandes (backend)
+## Commandes
+
+À la racine du dépôt (formateur et linter, pour le backend **et** le frontend) :
 
 ```bash
-cd backend
-npm run dev      # serveur avec rechargement (node --watch)
+npm install      # installe Biome et active le hook pre-commit
 npm run lint     # Biome : lint + format, échoue si quelque chose ne va pas
 npm run format   # Biome : corrige automatiquement
-npm test         # tests (node:test, aucune dépendance)
 ```
 
-`npm run lint` et `npm test` doivent passer avant chaque commit.
+Dans `backend/` :
+
+```bash
+npm run dev      # serveur avec rechargement (node --watch)
+npm test         # tests unitaires + intégration (node:test)
+```
+
+Le hook `pre-commit` vérifie les fichiers indexés et bloque un commit mal formaté
+(`git commit --no-verify` pour passer outre une fois). La CI relance lint et tests
+à chaque push.
+
+## Tests
+
+```
+backend/test/
+├── unit/          une fonction isolée, Docker et l'OS remplacés par des faux
+│                  (validation, pull & recreate et son rollback, calcul CPU/RAM)
+└── integration/   le vrai serveur (HTTP + WebSocket) sur un port libre,
+                   SQLite en mémoire ; docker.test.js parle au vrai Docker
+```
+
+- Les tests Docker sont **ignorés** si aucun démon n'est joignable (en local),
+  et **obligatoires** en CI (`REQUIRE_DOCKER=1`).
+- Un bug corrigé = un test qui l'aurait attrapé.
+- Chaque fichier tourne dans son propre processus, avec sa propre base.
 
 ## Conventions de code (backend)
 
@@ -27,7 +51,7 @@ backend/
 ├── src/lib/               utilitaires transverses (HttpError, validation)
 ├── src/middlewares/       middlewares Express
 ├── src/modules/<module>/  <module>.routes.js · .controller.js · .service.js
-└── test/                  tests node:test
+└── test/                  unit/ et integration/ (voir « Tests »)
 ```
 
 - **routes** : déclarent les URL et les middlewares, rien d'autre.

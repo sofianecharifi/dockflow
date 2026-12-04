@@ -1,5 +1,5 @@
-import { showToast } from './toast.js';
 import { getToken } from '../auth.store.js';
+import { showToast } from './toast.js';
 
 export function closeLogsModal(socket) {
     const logsModal = document.getElementById('logs-modal');
@@ -50,35 +50,38 @@ export function initLogsModalEvents(getSocket) {
             const containerId = downloadLogsBtn.dataset.id;
             if (!containerId) return;
 
-            const isApp = window.Capacitor || window.__TAURI__ || (window.navigator && window.navigator.userAgent.includes('Electron'));
-            const API_BASE = isApp ? (localStorage.getItem('dockflow_api_url') || '') : '';
+            const isApp =
+                window.Capacitor ||
+                window.__TAURI__ ||
+                window.navigator?.userAgent.includes('Electron');
+            const API_BASE = isApp ? localStorage.getItem('dockflow_api_url') || '' : '';
             const url = `${API_BASE}/api/containers/${containerId}/logs/download`;
             const token = getToken();
 
             try {
                 // show loading spinner
                 downloadLogsBtn.disabled = true;
-                downloadLogsBtn.title = "chargement des logs";
-                
-                const spinnerSvg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-                spinnerSvg.setAttribute("class", "animate-spin text-blue-400");
-                spinnerSvg.setAttribute("width", "20");
-                spinnerSvg.setAttribute("height", "20");
-                spinnerSvg.setAttribute("viewBox", "0 0 24 24");
-                spinnerSvg.setAttribute("fill", "none");
-                spinnerSvg.setAttribute("stroke", "currentColor");
-                spinnerSvg.setAttribute("stroke-width", "2");
-                spinnerSvg.setAttribute("stroke-linecap", "round");
-                spinnerSvg.setAttribute("stroke-linejoin", "round");
+                downloadLogsBtn.title = 'chargement des logs';
 
-                const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
-                circle.setAttribute("cx", "12");
-                circle.setAttribute("cy", "12");
-                circle.setAttribute("r", "10");
-                circle.setAttribute("stroke-opacity", "0.25");
+                const spinnerSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+                spinnerSvg.setAttribute('class', 'animate-spin text-blue-400');
+                spinnerSvg.setAttribute('width', '20');
+                spinnerSvg.setAttribute('height', '20');
+                spinnerSvg.setAttribute('viewBox', '0 0 24 24');
+                spinnerSvg.setAttribute('fill', 'none');
+                spinnerSvg.setAttribute('stroke', 'currentColor');
+                spinnerSvg.setAttribute('stroke-width', '2');
+                spinnerSvg.setAttribute('stroke-linecap', 'round');
+                spinnerSvg.setAttribute('stroke-linejoin', 'round');
 
-                const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
-                path.setAttribute("d", "M12 2a10 10 0 0 1 10 10");
+                const circle = document.createElementNS('http://www.w3.org/2000/svg', 'circle');
+                circle.setAttribute('cx', '12');
+                circle.setAttribute('cy', '12');
+                circle.setAttribute('r', '10');
+                circle.setAttribute('stroke-opacity', '0.25');
+
+                const path = document.createElementNS('http://www.w3.org/2000/svg', 'path');
+                path.setAttribute('d', 'M12 2a10 10 0 0 1 10 10');
 
                 spinnerSvg.appendChild(circle);
                 spinnerSvg.appendChild(path);
@@ -89,7 +92,7 @@ export function initLogsModalEvents(getSocket) {
                 downloadLogsBtn.appendChild(spinnerSvg);
 
                 const response = await fetch(url, {
-                    headers: { 'Authorization': `Bearer ${token}` }
+                    headers: { Authorization: `Bearer ${token}` },
                 });
 
                 if (!response.ok) {
@@ -107,16 +110,16 @@ export function initLogsModalEvents(getSocket) {
                 window.URL.revokeObjectURL(downloadUrl);
             } catch (error) {
                 console.error(error);
-                showToast("Impossible de télécharger les logs.", "error");
+                showToast('Impossible de télécharger les logs.', 'error');
             } finally {
                 // restore initial state
                 downloadLogsBtn.disabled = false;
                 downloadLogsBtn.title = originalTitle;
-                
+
                 while (downloadLogsBtn.firstChild) {
                     downloadLogsBtn.removeChild(downloadLogsBtn.firstChild);
                 }
-                originalChildren.forEach(child => downloadLogsBtn.appendChild(child));
+                downloadLogsBtn.append(...originalChildren);
             }
         });
     }
@@ -156,11 +159,11 @@ export function openConfirmationModal(title, text, onConfirm, requiresCheckbox =
             checkboxContainer.classList.remove('hidden');
             checkbox.checked = false;
             confirmBtn.disabled = true;
-            
+
             // Cleanup previous listeners to avoid duplicates
             const newCheckbox = checkbox.cloneNode(true);
             checkbox.parentNode.replaceChild(newCheckbox, checkbox);
-            
+
             newCheckbox.addEventListener('change', (e) => {
                 confirmBtn.disabled = !e.target.checked;
                 // Add a small danger color indication when checked
