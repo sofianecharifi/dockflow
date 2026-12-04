@@ -7,11 +7,11 @@ Browser / Tauri / Capacitor
         │  REST (/api)            WebSocket (socket.io)
         ▼                               ▼
 ┌──────────────── backend (Node.js, Express 5) ────────────────┐
-│ routes → controllers → services          stats loop (2 s)    │
+│ routes → controllers → services     stats push (2 s + events)│
 │ HttpError → one error handler            live log streams    │
 └───────────────┬──────────────────────────────┬───────────────┘
                 ▼                              ▼
-        SQLite (better-sqlite3)        Docker socket (dockerode)
+        SQLite (better-sqlite3)     Docker Engine API (node:http)
 ```
 
 The frontend is static HTML/JS served by the backend from `frontend/`.
@@ -76,8 +76,17 @@ rejected with `400`, because Docker client libraries put it in the URL path unes
 | → server  | `stop-logs`        | stop following                                                  |
 | server →  | `container-logs`   | `{ type: 'stdout' \| 'stderr', text }`                          |
 
-Stats are only computed while at least one client is connected. Disk sizes are refreshed
-every 60 s because Docker computes them slowly.
+Stats are pushed every 2 s while at least one client is connected, and at once when a client
+connects or Docker reports a container change (`/events`). The dashboard disconnects while its
+tab is hidden, so an unwatched DockFlow makes no Docker calls.
+
+Listing containers is the expensive Docker call (about 70 ms of dockerd and containerd CPU on
+Docker 29, against under 1 ms per stats call), so the list is cached: Docker events invalidate
+it, and it is refreshed at least every 10 s for the status text. Disk sizes are refreshed every
+60 s.
+
+The backend talks to the Docker Engine API directly with `node:http` (`src/lib/docker.js`)
+rather than through an SDK.
 
 ## Database
 

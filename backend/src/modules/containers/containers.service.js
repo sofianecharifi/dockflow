@@ -1,6 +1,8 @@
 const os = require('node:os');
-const docker = require('../../config/docker');
+const docker = require('../../lib/docker');
 const { HttpError } = require('../../lib/http-error');
+
+const path = (id, action = 'json') => `/containers/${encodeURIComponent(id)}/${action}`;
 
 function toSummary(container) {
     return {
@@ -13,9 +15,9 @@ function toSummary(container) {
 }
 
 /** Runs a Docker call and turns the Docker status codes the UI cares about into HttpErrors. */
-async function withContainer(id, action, conflictMessages = {}) {
+async function withContainer(action, conflictMessages = {}) {
     try {
-        return await action(docker.getContainer(id));
+        return await action();
     } catch (err) {
         if (err.statusCode === 404) {
             throw new HttpError(404, 'Conteneur introuvable.');
@@ -30,19 +32,40 @@ async function withContainer(id, action, conflictMessages = {}) {
 }
 
 async function list() {
-    const containers = await docker.listContainers({ all: true });
+    const containers = await docker.request('GET', '/containers/json', { query: { all: 1 } });
     return containers.map(toSummary);
 }
 
-// Disk sizes are expensive for Docker to compute and change slowly, so they are cached.
-const SIZE_REFRESH_MS = 60_000;
+// Listing containers is the expensive call of the stats loop (about 70 ms of dockerd and
+// containerd CPU on Docker 29, against under 1 ms per stats call), so the list is cached.
+// Docker events invalidate it on every change; the max age only refreshes the "Up 5 minutes"
+// status text and covers a lost event stream.
+const LIST_MAX_AGE_MS = 10_000;
+// Disk sizes are even more expensive for Docker to compute and change slowly.
+const SIZE_MAX_AGE_MS = 60_000;
+let listCache = { refreshedAt: 0, containers: [] };
 let sizeCache = { refreshedAt: 0, byId: new Map() };
 
+function invalidateCaches() {
+    listCache.refreshedAt = 0;
+    sizeCache.refreshedAt = 0;
+}
+
+async function cachedList() {
+    if (Date.now() - listCache.refreshedAt >= LIST_MAX_AGE_MS) {
+        const containers = await docker.request('GET', '/containers/json', { query: { all: 1 } });
+        listCache = { refreshedAt: Date.now(), containers };
+    }
+    return listCache.containers;
+}
+
 async function containerSizes() {
-    if (Date.now() - sizeCache.refreshedAt < SIZE_REFRESH_MS) {
+    if (Date.now() - sizeCache.refreshedAt < SIZE_MAX_AGE_MS) {
         return sizeCache.byId;
     }
-    const containers = await docker.listContainers({ all: true, size: true });
+    const containers = await docker.request('GET', '/containers/json', {
+        query: { all: 1, size: 1 },
+    });
     sizeCache = {
         refreshedAt: Date.now(),
         byId: new Map(
@@ -55,7 +78,9 @@ async function containerSizes() {
 async function memoryUsage(id) {
     try {
         // one-shot skips the second sample Docker otherwise waits for (CPU delta, unused here).
-        const stats = await docker.getContainer(id).stats({ stream: false, 'one-shot': true });
+        const stats = await docker.request('GET', path(id, 'stats'), {
+            query: { stream: 0, 'one-shot': 1 },
+        });
         return {
             ramUsage: stats.memory_stats?.usage || 0,
             ramLimit: stats.memory_stats?.limit || 0,
@@ -67,10 +92,7 @@ async function memoryUsage(id) {
 }
 
 async function listWithStats() {
-    const [containers, sizes] = await Promise.all([
-        docker.listContainers({ all: true }),
-        containerSizes(),
-    ]);
+    const [containers, sizes] = await Promise.all([cachedList(), containerSizes()]);
     return Promise.all(
         containers.map(async (container) => ({
             ...toSummary(container),
@@ -83,33 +105,24 @@ async function listWithStats() {
 }
 
 function start(id) {
-    return withContainer(id, (c) => c.start(), { 304: 'Le conteneur est déjà démarré.' });
-}
-
-function stop(id) {
-    return withContainer(id, (c) => c.stop(), { 304: 'Le conteneur est déjà arrêté.' });
-}
-
-function restart(id) {
-    return withContainer(id, (c) => c.restart());
-}
-
-function remove(id) {
-    return withContainer(id, (c) => c.remove(), {
-        409: 'Impossible de supprimer un conteneur en cours d’exécution.',
+    return withContainer(() => docker.request('POST', path(id, 'start')), {
+        304: 'Le conteneur est déjà démarré.',
     });
 }
 
-function pullImage(image) {
-    return new Promise((resolve, reject) => {
-        docker.pull(image, (err, stream) => {
-            if (err) {
-                return reject(err);
-            }
-            docker.modem.followProgress(stream, (progressErr) =>
-                progressErr ? reject(progressErr) : resolve(),
-            );
-        });
+function stop(id) {
+    return withContainer(() => docker.request('POST', path(id, 'stop')), {
+        304: 'Le conteneur est déjà arrêté.',
+    });
+}
+
+function restart(id) {
+    return withContainer(() => docker.request('POST', path(id, 'restart')));
+}
+
+function remove(id) {
+    return withContainer(() => docker.request('DELETE', `/containers/${encodeURIComponent(id)}`), {
+        409: 'Impossible de supprimer un conteneur en cours d’exécution.',
     });
 }
 
@@ -132,7 +145,7 @@ function endpointConfig(network, oldShortId) {
  * The old container is only renamed until the new one runs, so any failure is rolled back.
  */
 async function pullAndRecreate(id) {
-    const info = await withContainer(id, (c) => c.inspect());
+    const info = await withContainer(() => docker.request('GET', path(id)));
     const image = info.Config.Image;
     if (image.startsWith('sha256:')) {
         throw new HttpError(
@@ -144,72 +157,116 @@ async function pullAndRecreate(id) {
         throw new HttpError(409, 'DockFlow ne peut pas recréer son propre conteneur.');
     }
 
-    await pullImage(image);
+    await docker.pull(image);
 
     const name = info.Name.replace(/^\//, '');
     const shortId = info.Id.slice(0, 12);
-    const old = docker.getContainer(info.Id);
+    const rename = (newName) =>
+        docker.request('POST', path(info.Id, 'rename'), { query: { name: newName } });
     const [firstNetwork, ...otherNetworks] = Object.entries(info.NetworkSettings.Networks ?? {});
 
     if (info.State.Running) {
-        await old.stop();
+        await docker.request('POST', path(info.Id, 'stop'));
     }
-    await old.rename({ name: `${name}-old-${Date.now()}` });
+    await rename(`${name}-old-${Date.now()}`);
 
-    let created;
+    let createdId;
     try {
-        created = await docker.createContainer({
-            ...info.Config,
-            name,
-            HostConfig: info.HostConfig,
-            NetworkingConfig: firstNetwork && {
-                EndpointsConfig: { [firstNetwork[0]]: endpointConfig(firstNetwork[1], shortId) },
+        ({ Id: createdId } = await docker.request('POST', '/containers/create', {
+            query: { name },
+            body: {
+                ...info.Config,
+                HostConfig: info.HostConfig,
+                NetworkingConfig: firstNetwork && {
+                    EndpointsConfig: {
+                        [firstNetwork[0]]: endpointConfig(firstNetwork[1], shortId),
+                    },
+                },
             },
-        });
+        }));
         // The create API attaches a single network; the others are connected one by one.
         for (const [network, settings] of otherNetworks) {
-            await docker.getNetwork(network).connect({
-                Container: created.id,
-                EndpointConfig: endpointConfig(settings, shortId),
+            await docker.request('POST', `/networks/${encodeURIComponent(network)}/connect`, {
+                body: { Container: createdId, EndpointConfig: endpointConfig(settings, shortId) },
             });
         }
-        await created.start();
+        await docker.request('POST', path(createdId, 'start'));
     } catch (err) {
-        await created?.remove({ force: true }).catch(() => {});
-        await old.rename({ name });
+        if (createdId) {
+            await docker
+                .request('DELETE', `/containers/${createdId}`, { query: { force: 1 } })
+                .catch(() => {});
+        }
+        await rename(name);
         if (info.State.Running) {
-            await old.start();
+            await docker.request('POST', path(info.Id, 'start'));
         }
         throw err;
     }
 
-    await old.remove();
+    await docker.request('DELETE', `/containers/${info.Id}`);
 }
 
-/** Opens the raw (multiplexed) log stream of a stopped or running container. */
-function openLogStream(id) {
-    const options = {
-        path: `/containers/${id}/logs?stdout=1&stderr=1&timestamps=1&follow=0`,
-        method: 'GET',
-        isStream: true,
-        statusCodes: { 200: true, 404: 'no such container', 500: 'server error' },
-    };
-    return withContainer(
-        id,
-        () =>
-            new Promise((resolve, reject) => {
-                docker.modem.dial(options, (err, stream) => (err ? reject(err) : resolve(stream)));
-            }),
+/**
+ * Opens a container's log stream and calls onData(type, chunk) with stdout/stderr chunks.
+ * Resolves with the response stream, which the caller destroys to stop following.
+ */
+async function openLogs(id, query, onData) {
+    const { Config } = await withContainer(() => docker.request('GET', path(id)));
+    const res = await withContainer(() =>
+        docker.stream('GET', path(id, 'logs'), { query: { stdout: 1, stderr: 1, ...query } }),
     );
+    docker.demuxLogs(res, Config.Tty, onData);
+    return res;
 }
 
 async function streamLogs(id, res) {
-    const stream = await openLogStream(id);
+    const logs = await openLogs(id, { timestamps: 1 }, (type, chunk) => res.write(chunk));
     res.type('text/plain');
     res.attachment(`container-${id}-logs.txt`);
-    docker.modem.demuxStream(stream, res, res);
-    stream.on('end', () => res.end());
-    res.on('close', () => stream.destroy());
+    logs.on('end', () => res.end());
+    res.on('close', () => logs.destroy());
+}
+
+/**
+ * Calls onChange whenever a container is created, started, stopped or removed, so clients
+ * see state changes at once instead of at the next stats tick. Reconnects if Docker restarts.
+ * Returns a function that stops watching.
+ */
+function watchContainerEvents(onChange) {
+    const RETRY_MS = 5000;
+    let stopped = false;
+    let events;
+    const listen = async () => {
+        try {
+            events = await docker.stream('GET', '/events', {
+                query: {
+                    filters: {
+                        type: ['container'],
+                        event: ['create', 'start', 'die', 'pause', 'unpause', 'destroy', 'rename'],
+                    },
+                },
+            });
+            if (stopped) {
+                events.destroy();
+                return;
+            }
+            await docker.readJsonLines(events, (event) => {
+                invalidateCaches();
+                onChange(event);
+            });
+        } catch {
+            // Docker is down or restarting: the stats loop reports it, this only retries.
+        }
+        if (!stopped) {
+            setTimeout(listen, RETRY_MS).unref();
+        }
+    };
+    listen();
+    return () => {
+        stopped = true;
+        events?.destroy();
+    };
 }
 
 module.exports = {
@@ -220,5 +277,7 @@ module.exports = {
     restart,
     remove,
     pullAndRecreate,
+    openLogs,
     streamLogs,
+    watchContainerEvents,
 };

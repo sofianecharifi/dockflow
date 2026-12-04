@@ -1,5 +1,3 @@
-const { PassThrough } = require('node:stream');
-const docker = require('../../config/docker');
 const { isContainerId } = require('../../lib/validate');
 const { verifyAccessToken } = require('../auth/tokens');
 const containers = require('../containers/containers.service');
@@ -7,8 +5,23 @@ const system = require('../system/system.service');
 
 const STATS_INTERVAL_MS = 2000;
 
+/**
+ * Pushes host and container stats every STATS_INTERVAL_MS while someone is connected, and
+ * returns a function that pushes them right away (new client, container state change).
+ */
 function startStatsBroadcast(io) {
+    let timer;
+    let running = false;
+    let requested = false;
+
     const broadcast = async () => {
+        clearTimeout(timer);
+        // Requests arriving during a broadcast (bursts of Docker events) collapse into one.
+        if (running) {
+            requested = true;
+            return;
+        }
+        running = true;
         if (io.engine.clientsCount > 0) {
             try {
                 io.emit('system-stats', system.getStats());
@@ -17,11 +30,17 @@ function startStatsBroadcast(io) {
                 console.error('Stats broadcast failed:', err.message);
             }
         }
+        running = false;
+        if (requested) {
+            requested = false;
+            return broadcast();
+        }
         // Scheduled after completion so slow Docker calls never pile up. Unref'd: the HTTP
         // server is what keeps the process alive, so a closed server lets it exit.
-        setTimeout(broadcast, STATS_INTERVAL_MS).unref();
+        timer = setTimeout(broadcast, STATS_INTERVAL_MS).unref();
     };
     broadcast();
+    return broadcast;
 }
 
 // Desktop and mobile apps are cross-origin, so the token comes in the handshake, not a cookie.
@@ -36,13 +55,15 @@ function authenticate(socket, next) {
 }
 
 function handleLogs(socket) {
-    let streams = [];
+    let current = null;
+    // Bumped on every stop: a log stream that opens after its request was superseded
+    // (closed modal, other container) is dropped instead of leaking.
+    let generation = 0;
 
     const stopLogs = () => {
-        for (const stream of streams) {
-            stream.destroy();
-        }
-        streams = [];
+        generation++;
+        current?.destroy();
+        current = null;
     };
 
     socket.on('request-logs', async (id) => {
@@ -54,26 +75,20 @@ function handleLogs(socket) {
             });
             return;
         }
+        const request = generation;
         try {
-            const container = docker.getContainer(id);
-            const logStream = await container.logs({
-                stdout: true,
-                stderr: true,
-                follow: true,
-                tail: 100,
-            });
-            const stdout = new PassThrough();
-            const stderr = new PassThrough();
-            stdout.on('data', (chunk) =>
-                socket.emit('container-logs', { type: 'stdout', text: chunk.toString('utf8') }),
+            const logs = await containers.openLogs(id, { follow: 1, tail: 100 }, (type, chunk) =>
+                socket.emit('container-logs', { type, text: chunk.toString('utf8') }),
             );
-            stderr.on('data', (chunk) =>
-                socket.emit('container-logs', { type: 'stderr', text: chunk.toString('utf8') }),
-            );
-            container.modem.demuxStream(logStream, stdout, stderr);
-            streams = [logStream, stdout, stderr];
+            if (request === generation) {
+                current = logs;
+            } else {
+                logs.destroy();
+            }
         } catch (err) {
-            socket.emit('container-logs', { type: 'stderr', text: `Erreur : ${err.message}` });
+            if (request === generation) {
+                socket.emit('container-logs', { type: 'stderr', text: `Erreur : ${err.message}` });
+            }
         }
     });
 
@@ -81,10 +96,16 @@ function handleLogs(socket) {
     socket.on('disconnect', stopLogs);
 }
 
+/** Attaches auth, logs and stats to the socket.io server. Returns a function that stops them. */
 function initWebSockets(io) {
     io.use(authenticate);
-    io.on('connection', handleLogs);
-    startStatsBroadcast(io);
+    const refreshStats = startStatsBroadcast(io);
+    io.on('connection', (socket) => {
+        handleLogs(socket);
+        // A new dashboard gets its first numbers now, not at the next tick.
+        refreshStats();
+    });
+    return containers.watchContainerEvents(refreshStats);
 }
 
 module.exports = { initWebSockets };

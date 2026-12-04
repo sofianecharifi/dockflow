@@ -21,4 +21,8 @@ module.exports = {
     corsOrigins: list(process.env.CORS_ORIGINS),
     cookieSecure: process.env.COOKIE_SECURE === 'true',
     trustProxy: trustProxy(process.env.TRUST_PROXY),
+    // Rootless Docker and Podman expose the same API on another socket.
+    dockerSocketPath:
+        process.env.DOCKER_SOCKET_PATH ||
+        (process.platform === 'win32' ? '//./pipe/docker_engine' : '/var/run/docker.sock'),
 };

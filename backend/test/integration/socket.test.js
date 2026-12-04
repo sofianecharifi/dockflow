@@ -21,8 +21,11 @@ test('WebSockets', async (t) => {
         }
     });
 
-    await t.test('push host stats to authenticated clients', async () => {
+    await t.test('push host stats as soon as a client connects', async () => {
+        const startedAt = Date.now();
         const [stats] = await once(connect({ token: admin.token }), 'system-stats');
+        // Well under the 2 s broadcast interval: the first numbers do not wait for a tick.
+        assert.ok(Date.now() - startedAt < 1000, `${Date.now() - startedAt} ms`);
         assert.equal(typeof stats.totalRam, 'number');
         assert.ok(stats.cpu === null || (stats.cpu >= 0 && stats.cpu <= 100));
     });

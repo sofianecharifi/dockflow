@@ -7,7 +7,8 @@ const { initWebSockets } = require('./modules/websockets/socket');
 /** HTTP server with the Express app and the WebSockets attached, not yet listening. */
 function createServer() {
     const server = http.createServer(createApp());
-    initWebSockets(new Server(server, { cors: corsOptions }));
+    const stopWebSockets = initWebSockets(new Server(server, { cors: corsOptions }));
+    server.on('close', stopWebSockets);
     return server;
 }
 

@@ -7,7 +7,8 @@ Open DockFlow and create the administrator account (email and a password of at l
 
 ## Dashboard
 
-- **Host**: CPU and RAM usage of the machine, refreshed every 2 seconds.
+- **Host**: CPU and RAM usage of the machine, refreshed every 2 seconds. Container changes
+  (started, stopped, created, removed) show up immediately, even when made from the command line.
 - **Containers**: every container on the host with its state, image and memory use.
   Use the filters to show only running or stopped containers.
 

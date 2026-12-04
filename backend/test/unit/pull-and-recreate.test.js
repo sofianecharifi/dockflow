@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const { test } = require('node:test');
-const docker = require('../../src/config/docker');
+const docker = require('../../src/lib/docker');
 const { pullAndRecreate } = require('../../src/modules/containers/containers.service');
 
 const OLD_ID = 'f'.repeat(64);
@@ -24,57 +24,48 @@ function inspectInfo(overrides = {}) {
     };
 }
 
+/** Names each Docker API call after the step it performs, for readable assertions. */
+function stepName(method, path) {
+    const target = path.includes(OLD_ID) || path.startsWith('/containers/web') ? 'old' : 'new';
+    if (method === 'POST' && path === '/containers/create') return 'create';
+    if (method === 'POST' && path.endsWith('/connect')) return 'connect';
+    if (method === 'DELETE') return `${target}.remove`;
+    return `${target}.${path.split('/').pop()}`;
+}
+
 /**
- * Replaces the Docker client methods used by pullAndRecreate with fakes that record every call.
- * `fail` names the step that throws, to exercise the rollback.
+ * Replaces the Docker client with a fake that records every call. `fail` names the step that
+ * throws, to exercise the rollback.
  */
 function fakeDocker(t, { info = inspectInfo(), fail } = {}) {
     const calls = [];
-    const step = async (name, ...args) => {
-        calls.push([name, ...args]);
-        if (name === fail) {
-            throw new Error(`${name} failed`);
-        }
-    };
-
-    const oldContainer = {
-        inspect: async () => info,
-        stop: () => step('old.stop'),
-        start: () => step('old.start'),
-        rename: (opts) => step('old.rename', opts.name),
-        remove: () => step('old.remove'),
-    };
-    const newContainer = {
-        id: NEW_ID,
-        start: () => step('new.start'),
-        remove: (opts) => step('new.remove', opts),
-    };
-
     t.mock.method(os, 'hostname', () => 'dockflow-host');
-    t.mock.method(docker, 'getContainer', () => oldContainer);
-    t.mock.method(docker, 'pull', (image, cb) => {
-        calls.push(['pull', image]);
-        cb(null, 'progress-stream');
+    t.mock.method(docker, 'pull', async (image) => {
+        calls.push({ step: 'pull', image });
     });
-    t.mock.method(docker.modem, 'followProgress', (stream, done) => done(null));
-    t.mock.method(docker, 'createContainer', async (opts) => {
-        await step('create', opts);
-        return newContainer;
+    t.mock.method(docker, 'request', async (method, path, options = {}) => {
+        if (method === 'GET') {
+            return info;
+        }
+        const step = stepName(method, path);
+        calls.push({ step, path, ...options });
+        if (step === fail) {
+            throw new Error(`${step} failed`);
+        }
+        return step === 'create' ? { Id: NEW_ID } : null;
     });
-    t.mock.method(docker, 'getNetwork', (name) => ({
-        connect: (opts) => step('connect', name, opts),
-    }));
 
     // Rename targets carry a timestamp; tests only care that the old name is freed.
-    return () =>
-        calls.map(([name, arg]) =>
-            name === 'old.rename' ? [name, arg.split('-old-')[0]] : [name],
+    const steps = () =>
+        calls.map(({ step, query }) =>
+            step === 'old.rename' ? [step, query.name.split('-old-')[0]] : [step],
         );
+    return { steps, calls };
 }
 
 test('pullAndRecreate', async (t) => {
     await t.test('recreates the container with the same config and every network', async (t) => {
-        const steps = fakeDocker(t);
+        const { steps } = fakeDocker(t);
         await pullAndRecreate('web');
 
         assert.deepEqual(steps(), [
@@ -87,20 +78,24 @@ test('pullAndRecreate', async (t) => {
             ['old.remove'],
         ]);
 
-        const [created] = docker.createContainer.mock.calls[0].arguments;
-        assert.equal(created.name, 'web');
-        assert.equal(created.Image, 'nginx:latest');
-        assert.deepEqual(created.HostConfig, { RestartPolicy: { Name: 'always' } });
+        const create = docker.request.mock.calls.find(
+            (c) => c.arguments[1] === '/containers/create',
+        );
+        const { query, body } = create.arguments[2];
+        assert.equal(query.name, 'web');
+        assert.equal(body.Image, 'nginx:latest');
+        assert.deepEqual(body.HostConfig, { RestartPolicy: { Name: 'always' } });
         // The old short id alias would point at a container that no longer exists.
-        assert.deepEqual(Object.keys(created.NetworkingConfig.EndpointsConfig), ['front']);
-        assert.deepEqual(created.NetworkingConfig.EndpointsConfig.front.Aliases, ['web']);
+        assert.deepEqual(Object.keys(body.NetworkingConfig.EndpointsConfig), ['front']);
+        assert.deepEqual(body.NetworkingConfig.EndpointsConfig.front.Aliases, ['web']);
 
-        const connect = docker.getNetwork.mock.calls[0].arguments[0];
-        assert.equal(connect, 'back');
+        const connect = docker.request.mock.calls.find((c) => c.arguments[1].endsWith('/connect'));
+        assert.equal(connect.arguments[1], '/networks/back/connect');
+        assert.equal(connect.arguments[2].body.Container, NEW_ID);
     });
 
     await t.test('rolls back to the old container when the new one fails to start', async (t) => {
-        const steps = fakeDocker(t, { fail: 'new.start' });
+        const { steps } = fakeDocker(t, { fail: 'new.start' });
         await assert.rejects(pullAndRecreate('web'), /new.start failed/);
 
         assert.deepEqual(steps(), [
@@ -117,7 +112,7 @@ test('pullAndRecreate', async (t) => {
     });
 
     await t.test('rolls back when the new container cannot be created', async (t) => {
-        const steps = fakeDocker(t, { fail: 'create' });
+        const { steps } = fakeDocker(t, { fail: 'create' });
         await assert.rejects(pullAndRecreate('web'), /create failed/);
 
         assert.deepEqual(steps(), [
@@ -131,7 +126,7 @@ test('pullAndRecreate', async (t) => {
     });
 
     await t.test('leaves a stopped container stopped after a rollback', async (t) => {
-        const steps = fakeDocker(t, {
+        const { steps } = fakeDocker(t, {
             info: inspectInfo({ State: { Running: false } }),
             fail: 'connect',
         });
@@ -148,7 +143,7 @@ test('pullAndRecreate', async (t) => {
     });
 
     await t.test('refuses a container without a named image', async (t) => {
-        const steps = fakeDocker(t, {
+        const { steps } = fakeDocker(t, {
             info: inspectInfo({ Config: { Image: `sha256:${'a'.repeat(64)}` } }),
         });
         await assert.rejects(pullAndRecreate('web'), { status: 409 });
@@ -156,7 +151,7 @@ test('pullAndRecreate', async (t) => {
     });
 
     await t.test('refuses to recreate the container DockFlow runs in', async (t) => {
-        const steps = fakeDocker(t);
+        const { steps } = fakeDocker(t);
         os.hostname.mock.mockImplementation(() => OLD_ID.slice(0, 12));
         await assert.rejects(pullAndRecreate('web'), { status: 409 });
         assert.deepEqual(steps(), []);

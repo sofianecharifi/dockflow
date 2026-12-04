@@ -3,7 +3,7 @@ const assert = require('node:assert/strict');
 const { once } = require('node:events');
 const { test } = require('node:test');
 const { io } = require('socket.io-client');
-const docker = require('../../src/config/docker');
+const docker = require('../../src/lib/docker');
 const { startServer, setupAndLogin } = require('../helpers');
 
 const IMAGE = 'busybox:1.37';
@@ -12,51 +12,45 @@ const NETWORKS = [`${NAME}-front`, `${NAME}-back`];
 
 async function dockerAvailable() {
     try {
-        await docker.ping();
+        await docker.request('GET', '/_ping');
         return true;
     } catch {
         return false;
     }
 }
 
-async function pull(image) {
-    const stream = await docker.pull(image);
-    await new Promise((resolve, reject) =>
-        docker.modem.followProgress(stream, (err) => (err ? reject(err) : resolve())),
-    );
-}
+const listTestContainers = () =>
+    docker.request('GET', '/containers/json', { query: { all: 1, filters: { name: [NAME] } } });
 
 async function createTestContainer() {
     for (const name of NETWORKS) {
-        await docker.createNetwork({ Name: name });
+        await docker.request('POST', '/networks/create', { body: { Name: name } });
     }
-    const container = await docker.createContainer({
-        name: NAME,
-        Image: IMAGE,
-        Cmd: ['sh', '-c', 'echo hello-stdout; echo hello-stderr >&2; sleep 300'],
-        // sleep ignores SIGTERM as PID 1: without this every stop would wait 10 seconds.
-        StopTimeout: 1,
-        HostConfig: { NetworkMode: NETWORKS[0] },
+    const { Id } = await docker.request('POST', '/containers/create', {
+        query: { name: NAME },
+        body: {
+            Image: IMAGE,
+            Cmd: ['sh', '-c', 'echo hello-stdout; echo hello-stderr >&2; sleep 300'],
+            // sleep ignores SIGTERM as PID 1: without this every stop would wait 10 seconds.
+            StopTimeout: 1,
+            HostConfig: { NetworkMode: NETWORKS[0] },
+        },
     });
-    await docker.getNetwork(NETWORKS[1]).connect({ Container: container.id });
-    await container.start();
+    await docker.request('POST', `/networks/${NETWORKS[1]}/connect`, { body: { Container: Id } });
+    await docker.request('POST', `/containers/${Id}/start`);
 }
 
 async function cleanUp() {
-    const containers = await docker.listContainers({ all: true, filters: { name: [NAME] } });
-    for (const { Id } of containers) {
-        await docker.getContainer(Id).remove({ force: true });
+    for (const { Id } of await listTestContainers()) {
+        await docker.request('DELETE', `/containers/${Id}`, { query: { force: 1 } });
     }
     for (const name of NETWORKS) {
-        await docker
-            .getNetwork(name)
-            .remove()
-            .catch(() => {});
+        await docker.request('DELETE', `/networks/${name}`).catch(() => {});
     }
 }
 
-async function inspect(name) {
-    return docker.getContainer(name).inspect();
+function inspect(name) {
+    return docker.request('GET', `/containers/${name}/json`);
 }
 
 // The timeout turns a hung Docker call into a failure instead of a stuck CI job.
@@ -67,7 +61,8 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         t.skip('Docker is not reachable');
         return;
     }
-    await pull(IMAGE);
+    // Pulling only when missing spares Docker Hub's rate limit on repeated local runs.
+    await docker.request('GET', `/images/${IMAGE}/json`).catch(() => docker.pull(IMAGE));
     await cleanUp();
     t.after(cleanUp);
     await createTestContainer();
@@ -127,8 +122,25 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         assert.deepEqual(after.Config.Cmd, before.Config.Cmd);
         assert.deepEqual(Object.keys(after.NetworkSettings.Networks).sort(), [...NETWORKS].sort());
         // The old container is removed, not left behind under its temporary name.
-        const leftovers = await docker.listContainers({ all: true, filters: { name: [NAME] } });
-        assert.equal(leftovers.length, 1);
+        assert.equal((await listTestContainers()).length, 1);
+    });
+
+    await t.test('push a state change at once, without waiting for the stats tick', async () => {
+        const socket = io(request.origin, { auth: { token }, transports: ['websocket'] });
+        t.after(() => socket.close());
+        await once(socket, 'containers-stats');
+
+        const stopped = new Promise((resolve) => {
+            socket.on('containers-stats', (list) => {
+                if (list.find((c) => c.name === NAME)?.state === 'exited') resolve();
+            });
+        });
+        const startedAt = Date.now();
+        await docker.request('POST', `/containers/${NAME}/stop`, { query: { t: 0 } });
+        await stopped;
+        // The Docker event triggers a push; the 2 s tick alone would usually be slower.
+        assert.ok(Date.now() - startedAt < 1500, `${Date.now() - startedAt} ms`);
+        await docker.request('POST', `/containers/${NAME}/start`);
     });
 
     await t.test('stop, then report a 409 when stopping again', async () => {

@@ -28,6 +28,7 @@ All settings are optional environment variables.
 | `COOKIE_SECURE` | `false`                  | Set to `true` when DockFlow is served over HTTPS               |
 | `TRUST_PROXY`   | `false`                  | `true`, a hop count or proxy IPs when behind a reverse proxy   |
 | `CORS_ORIGINS`  | (none)                   | Extra allowed origins, comma-separated (desktop/mobile origins are built in) |
+| `DOCKER_SOCKET_PATH` | `/var/run/docker.sock` | Docker API socket (rootless Docker, Podman)               |
 
 ## Roles
 
