@@ -1,16 +1,20 @@
 {
-  "name": "backend",
+  "name": "dockflow-backend",
   "version": "1.0.0",
-  "description": "",
+  "private": true,
+  "description": "DockFlow API: Docker management backend",
   "main": "app.js",
-  "scripts": {
-    "dev": "nodemon app.js",
-    "start": "node app.js"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "type": "commonjs",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node app.js",
+    "dev": "node --watch app.js",
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test": "node --test"
+  },
   "dependencies": {
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^11.8.1",
@@ -27,5 +31,8 @@
     "nodemon": "^3.1.14",
     "socket.io": "^4.8.3",
     "ws": "^8.20.1"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10"
   }
 }
