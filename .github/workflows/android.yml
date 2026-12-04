@@ -1,0 +1,99 @@
+name: Android
+
+# Push on a branch: build a debug APK to check the app still compiles.
+# Merge on main: publish a signed APK as the "nightly" pre-release (replaced on each merge).
+# Tag vX.Y.Z: publish a signed APK as release vX.Y.Z.
+on:
+  push:
+    branches: ["**"]
+    paths: ["frontend/**", ".github/workflows/android.yml"]
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: android-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    env:
+      RELEASE: ${{ github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v') }}
+      HAS_KEYSTORE: ${{ secrets.ANDROID_KEYSTORE_BASE64 != '' }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+          cache: gradle
+
+      - name: Version
+        run: |
+          VERSION=$(node -p "require('./package.json').version")
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then VERSION="${GITHUB_REF_NAME#v}"; else VERSION="$VERSION-nightly.$GITHUB_RUN_NUMBER"; fi
+          echo "VERSION_NAME=$VERSION" >> "$GITHUB_ENV"
+          # Android only installs an update with a higher versionCode.
+          echo "VERSION_CODE=$GITHUB_RUN_NUMBER" >> "$GITHUB_ENV"
+
+      - run: npm ci
+      - run: npm run android:sync
+
+      - name: Debug APK (pull request)
+        if: env.RELEASE != 'true'
+        working-directory: frontend/android
+        run: ./gradlew --no-daemon assembleDebug
+
+      - name: Missing signing key
+        if: env.RELEASE == 'true' && env.HAS_KEYSTORE != 'true'
+        run: |
+          echo "::warning::No ANDROID_KEYSTORE_BASE64 secret: no APK published. See CONTRIBUTING.md, 'Android releases'."
+
+      - name: Signed APK
+        if: env.RELEASE == 'true' && env.HAS_KEYSTORE == 'true'
+        working-directory: frontend/android
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          export ANDROID_KEYSTORE_PATH="$RUNNER_TEMP/release.jks"
+          echo "$ANDROID_KEYSTORE_BASE64" | base64 -d > "$ANDROID_KEYSTORE_PATH"
+          ./gradlew --no-daemon assembleRelease
+          cp app/build/outputs/apk/release/app-release.apk "$RUNNER_TEMP/dockflow-$VERSION_NAME.apk"
+
+      - name: Keep the debug APK
+        if: env.RELEASE != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: dockflow-debug-apk
+          path: frontend/android/app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 7
+
+      - name: Publish
+        if: env.RELEASE == 'true' && env.HAS_KEYSTORE == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          APK="$RUNNER_TEMP/dockflow-$VERSION_NAME.apk"
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then
+            gh release create "$GITHUB_REF_NAME" "$APK" --title "DockFlow $GITHUB_REF_NAME" --generate-notes
+          else
+            # One rolling pre-release: the previous nightly and its tag are replaced.
+            gh release delete nightly --cleanup-tag --yes || true
+            gh release create nightly "$APK" --prerelease --target "$GITHUB_SHA" \
+              --title "Nightly $VERSION_NAME" \
+              --notes "Built from $GITHUB_SHA on each merge into main. For a stable version, use the latest vX.Y.Z release."
+          fi
