@@ -59,7 +59,8 @@ async function inspect(name) {
     return docker.getContainer(name).inspect();
 }
 
-test('containers against a real Docker daemon', async (t) => {
+// The timeout turns a hung Docker call into a failure instead of a stuck CI job.
+test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) => {
     if (!(await dockerAvailable())) {
         // CI sets REQUIRE_DOCKER so these tests can never be skipped there without failing.
         assert.ok(!process.env.REQUIRE_DOCKER, 'REQUIRE_DOCKER is set but Docker is not reachable');
@@ -103,14 +104,16 @@ test('containers against a real Docker daemon', async (t) => {
         const socket = io(request.origin, { auth: { token }, transports: ['websocket'] });
         t.after(() => socket.close());
         await once(socket, 'connect');
-        socket.emit('request-logs', NAME);
 
-        const received = [];
-        while (!received.some((log) => log.text.includes('hello-stdout'))) {
-            const [log] = await once(socket, 'container-logs');
-            received.push(log);
-        }
-        assert.equal(received.find((log) => log.text.includes('hello-stdout')).type, 'stdout');
+        // A permanent listener: several log events can arrive in one packet, and a listener
+        // re-registered between them with once() would miss the later ones.
+        const log = await new Promise((resolve) => {
+            socket.on('container-logs', (entry) => {
+                if (entry.text.includes('hello-stdout')) resolve(entry);
+            });
+            socket.emit('request-logs', NAME);
+        });
+        assert.equal(log.type, 'stdout');
     });
 
     await t.test('pull and recreate keeps the name, config and every network', async () => {
