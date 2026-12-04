@@ -1,141 +1,100 @@
-# DockFlow - Technical Documentation
+# DockFlow: technical reference
 
-DockFlow is a lightweight, efficient container management application designed to simplify the administration of Docker environments. This document provides an exhaustive overview of the technical stack, architecture, database schemas, APIs, and real-time communication flows.
+## Architecture
 
----
-
-## 1. Architecture Overview
-
-DockFlow strictly adheres to a client-server architecture with real-time capabilities.
-
-### Backend (Node.js & Express)
-The backend functions as a RESTful API provider and a secure WebSocket streaming server. It acts as the intermediary between the frontend clients and the host's Docker Daemon.
-
-- **Environment:** Node.js (v18+)
-- **Core Framework:** Express (`express`)
-- **Docker API Engine:** `dockerode` (provides direct socket-level communication with `/var/run/docker.sock`)
-- **Real-Time Streaming:** `socket.io` & `ws`
-- **Data Persistence:** SQLite embedded engine (`better-sqlite3`)
-- **Security & Session:**
-  - Token-based Authentication: `jsonwebtoken` (JWT)
-  - Cryptography: `bcrypt` for password hashing, `crypto` for automatic secret generation.
-  - Middlewares: `cookie-parser` (for HttpOnly JWT cookies), `cors`, `morgan` (logging).
-
-### Frontend (Multi-platform)
-Designed to be lightweight with no heavy JS frameworks (React/Vue/Angular), ensuring maximum performance and cross-device compatibility.
-
-- **Languages:** Vanilla HTML, CSS, JavaScript.
-- **Styling:** TailwindCSS v4.
-- **Build & Packaging:**
-  - **Desktop Native:** Electron with `electron-builder`.
-  - **Mobile Native:** Capacitor (`@capacitor/core`, `@capacitor/ios`, `@capacitor/android`).
-
----
-
-## 2. Database Schema (SQLite)
-
-The database is powered by `better-sqlite3` and is automatically initialized on the first boot. Custom asynchronous wrappers (`runAsync`, `getAsync`, `allAsync`) are implemented for seamless Promise-based queries.
-
-**Table: `users`**
-Handles administrator accounts.
-- `id` (INTEGER PRIMARY KEY AUTOINCREMENT)
-- `email` (TEXT UNIQUE NOT NULL)
-- `password` (TEXT NOT NULL) - Hashed using bcrypt.
-- `role` (TEXT DEFAULT 'user')
-- `created_at` (DATETIME DEFAULT CURRENT_TIMESTAMP)
-
-**Table: `server_config`**
-Stores critical server parameters, such as the encryption secret.
-- `key` (TEXT PRIMARY KEY)
-- `value` (TEXT NOT NULL)
-*Note: The `jwt_secret` is automatically generated (64 random bytes) and stored here upon the first launch if it does not exist.*
-
----
-
-## 3. RESTful API Endpoints
-
-All API responses are formatted in JSON. Endpoints managing containers require authentication via an HttpOnly cookie named `dockflow_token`.
-
-### Authentication (`/api/auth`)
-- `GET /api/auth/setup/status` : Checks if the root admin account has been created.
-- `POST /api/auth/setup` : Initializes the root admin account (only available if status is false).
-- `POST /api/auth/login` : Authenticates the user and sets the `dockflow_token` HttpOnly cookie.
-- `POST /api/auth/logout` : Clears the authentication session/cookie.
-
-### Containers Management (`/api/containers`)
-*Protected by `requireAuth` middleware.*
-- `GET /api/containers/` : Retrieves a full list of all Docker containers on the host (bypasses browser cache).
-- `POST /api/containers/:id/start` : Starts a specific container.
-- `POST /api/containers/:id/stop` : Stops a running container.
-- `POST /api/containers/:id/restart` : Restarts a container.
-- `POST /api/containers/:id/pull` : Pulls the latest image and recreates the container.
-- `DELETE /api/containers/:id` : Removes a container.
-- `GET /api/containers/:id/logs/download` : Triggers a direct download of the container's log file.
-
----
-
-## 4. Real-Time WebSockets Architecture
-
-The WebSocket server (`socket.io`) is heavily utilized for live monitoring. It enforces the same JWT authentication as the REST API.
-
-### Global Broadcasting Loop
-The server runs a recursive loop every 500ms to broadcast system and container metrics, **only if there are active connected clients**.
-- **Event `system-stats`:** Broadcasts Host CPU and RAM (gathered via `node-os-utils` and `os`).
-- **Event `containers-stats`:** Broadcasts real-time metrics (CPU/RAM usage) of running containers.
-
-### Live Container Logs Demultiplexing
-When a client requests live logs for a specific container, the server streams the output directly from Docker.
-
-- **Listener `request-logs` (container ID):**
-  - Fetches the container instance via `dockerode`.
-  - Attaches a stream (`stdout: true, stderr: true, follow: true, tail: 100`).
-  - **Demultiplexing:** Uses Docker's `modem.demuxStream` to cleanly separate Standard Output and Standard Error into Node.js `PassThrough` streams.
-  - **Emitters:** 
-    - `socket.emit('container-logs', { type: 'stdout', text: chunk })`
-    - `socket.emit('container-logs', { type: 'stderr', text: chunk })`
-- **Listener `stop-logs`:** Safely destroys active streams to prevent memory leaks.
-
----
-
-## 5. Deployment & Configuration
-
-### Docker Compose (`docker-compose.yml`)
-The official deployment method for production environments.
-
-```yaml
-version: '3.8'
-services:
-  dockflow:
-    build: .
-    container_name: dockflow_app
-    ports:
-      - "3000:3000"
-    volumes:
-      - /var/run/docker.sock:/var/run/docker.sock # Crucial for dockerode to function
-      - ./backend/db:/app/backend/db # Mounts the SQLite DB ensuring admin credentials persist
-    restart: unless-stopped
+```
+Browser / Tauri / Capacitor
+        │  REST (/api)            WebSocket (socket.io)
+        ▼                               ▼
+┌──────────────── backend (Node.js, Express 5) ────────────────┐
+│ routes → controllers → services     stats push (2 s + events)│
+│ HttpError → one error handler            live log streams    │
+└───────────────┬──────────────────────────────┬───────────────┘
+                ▼                              ▼
+        SQLite (better-sqlite3)     Docker Engine API (node:http)
 ```
 
-### Security Considerations
-- **Socket Permissions:** Mounting `/var/run/docker.sock` grants the container root-level control over the Docker daemon. DockFlow restricts access to this capability via strict JWT verification.
-- **Cross-Origin Resource Sharing (CORS):** Explicitly allows credentials (`origin: true, credentials: true`) to support cookie-based authentication across various native clients (Electron/Capacitor).
+The frontend is static HTML/JS served by the backend from `frontend/`.
 
----
+## Authentication
 
-## 6. Development Workflow
+- `POST /api/auth/login` returns a short-lived **access token** (JWT, 15 min) in the body
+  and sets a **refresh token** (random, 7 days) in the `dockflow_refresh_token` httpOnly cookie.
+- REST calls send `Authorization: Bearer <access token>`. On a `401` the client calls
+  `POST /api/auth/refresh`, which rotates the refresh token (single use) and returns a new
+  access token.
+- WebSocket clients pass the access token in the handshake (`auth.token`).
+- Only a SHA-256 hash of each refresh token is stored. The JWT signing secret is generated
+  on first start and stored in the `server_config` table.
+- `/login` and `/setup` are limited to 10 requests per 15 minutes per IP.
 
-1. **Backend Initialization:**
-   ```bash
-   cd backend
-   npm install
-   npm run dev # Boots nodemon on port 3000
-   ```
-2. **Frontend Compilation:**
-   ```bash
-   cd frontend
-   npm install
-   npm run build # Processes Tailwind CSS via build.js
-   ```
-3. **Native Packaging (Optional):**
-   - Use `npx cap sync` for Capacitor (iOS/Android).
-   - Use `electron-builder` for Desktop executables.
+## REST API
+
+Errors always have the shape `{ "message": "..." }` (messages are in French).
+
+| Method | Path                                | Access | Notes                                     |
+| ------ | ----------------------------------- | ------ | ----------------------------------------- |
+| GET    | `/api/auth/setup/status`            | public | `{ setupRequired }`                       |
+| POST   | `/api/auth/setup`                   | public | `{ email, password }`, only once          |
+| POST   | `/api/auth/login`                   | public | `{ email, password }` → `{ token }`       |
+| POST   | `/api/auth/refresh`                 | cookie | → `{ token }`                             |
+| POST   | `/api/auth/logout`                  | cookie |                                           |
+| GET    | `/api/auth/me`                      | user   | own profile                               |
+| PUT    | `/api/auth/profile`                 | user   | `{ username, email }`                     |
+| PUT    | `/api/auth/password`                | user   | `{ currentPassword, newPassword }`, signs out other sessions |
+| DELETE | `/api/auth/me`                      | user   | `{ password }`, the last admin cannot be deleted |
+| GET    | `/api/users`                        | admin  |                                           |
+| POST   | `/api/users`                        | admin  | `{ email, username, password, role }`     |
+| PUT    | `/api/users/:id`                    | admin  | same body, empty `password` keeps it      |
+| DELETE | `/api/users/:id`                    | admin  | not yourself                              |
+| GET    | `/api/containers`                   | user   |                                           |
+| GET    | `/api/containers/:id/logs/download` | user   | plain-text attachment                     |
+| POST   | `/api/containers/:id/start`         | admin  | `409` if already running                  |
+| POST   | `/api/containers/:id/stop`          | admin  | `409` if already stopped                  |
+| POST   | `/api/containers/:id/restart`       | admin  |                                           |
+| POST   | `/api/containers/:id/pull`          | admin  | pull image and recreate, see below        |
+| DELETE | `/api/containers/:id`               | admin  | `409` if running                          |
+
+`:id` must be a Docker id or name (`[a-zA-Z0-9][a-zA-Z0-9_.-]*`). Anything else is
+rejected with `400`, because Docker client libraries put it in the URL path unescaped.
+
+### Pull & recreate
+
+1. Pull `Config.Image` (refused for untagged images and for DockFlow's own container).
+2. Stop the container and rename it `<name>-old-<timestamp>`.
+3. Create the new container with the same config, host config and networks, then start it.
+4. Remove the old container. If step 3 fails, the new container is removed and the old one
+   is renamed back and restarted.
+
+## WebSocket events
+
+| Direction | Event              | Payload                                                         |
+| --------- | ------------------ | --------------------------------------------------------------- |
+| server →  | `system-stats`     | `{ hostname, cpu, cpuModel, ram, usedRam, totalRam }` (%, bytes) |
+| server →  | `containers-stats` | containers with `sizeRw`, `sizeRootFs`, `ramUsage`, `ramLimit`  |
+| → server  | `request-logs`     | container id: follow its logs (last 100 lines first)            |
+| → server  | `stop-logs`        | stop following                                                  |
+| server →  | `container-logs`   | `{ type: 'stdout' \| 'stderr', text }`                          |
+
+Stats are pushed every 2 s while at least one client is connected, and at once when a client
+connects or Docker reports a container change (`/events`). The dashboard disconnects while its
+tab is hidden, so an unwatched DockFlow makes no Docker calls.
+
+Listing containers is the expensive Docker call (about 70 ms of dockerd and containerd CPU on
+Docker 29, against under 1 ms per stats call), so the list is cached: Docker events invalidate
+it, and it is refreshed at least every 10 s for the status text. Disk sizes are refreshed every
+60 s.
+
+The backend talks to the Docker Engine API directly with `node:http` (`src/lib/docker.js`)
+rather than through an SDK.
+
+## Database
+
+- `users`: `id`, `email` (unique), `username`, `password` (bcrypt), `role` (`admin` | `user`),
+  `created_at`, `updated_at`
+- `refresh_tokens`: `id`, `user_id` (cascade delete), `token_hash`, `expires_at`, `created_at`
+- `server_config`: `key`, `value` (holds `jwt_secret`)
+
+## Backend layout
+
+See [CONTRIBUTING.md](CONTRIBUTING.md).

@@ -1,137 +1,115 @@
 import { actionContainer } from '../../api/containers.api.js';
-import { openLogsModal, initLogsModalEvents, openConfirmationModal, initConfirmationModalEvents } from '../modal.js';
+import { initLogsModalEvents, openConfirmationModal, openLogsModal } from '../modal.js';
+import { setRowBusy } from '../row.js';
 import { showToast } from '../toast.js';
-import { toggleCardActionLoading } from '../card.js';
+import { toggleMenu } from '../UI/menu.js';
+
+// What each action says while it runs and once it is done. The verbs match the buttons.
+const MESSAGES = {
+    start: ['Démarrage de « {name} »…', '« {name} » est démarré.'],
+    stop: ['Arrêt de « {name} »…', '« {name} » est arrêté.'],
+    restart: ['Redémarrage de « {name} »…', '« {name} » est redémarré.'],
+    pull: [
+        'Mise à jour de « {name} » : téléchargement de l’image…',
+        '« {name} » tourne sur l’image à jour.',
+    ],
+    remove: ['Suppression de « {name} »…', '« {name} » est supprimé.'],
+};
 
 export class ContainerActions {
     constructor(grid, getSocketInstance) {
         this.grid = grid;
         this.getSocketInstance = getSocketInstance;
         this.gridElement = document.getElementById('containers-grid');
-        
-        this.initEvents();
-    }
 
-    initEvents() {
-        if (this.gridElement) {
-            this.gridElement.addEventListener('click', (e) => this.handleActionClick(e));
-        }
-
+        this.gridElement?.addEventListener('click', (e) => this.handleClick(e));
         initLogsModalEvents(this.getSocketInstance);
-        initConfirmationModalEvents();
     }
 
-    async handleActionClick(event) {
+    handleClick(event) {
         const button = event.target.closest('button[data-action]');
         if (!button) return;
-
-        const action = button.dataset.action;
-        const id = button.dataset.id;
-
-        if (!action || !id) return;
+        const { action, id } = button.dataset;
+        const row = button.closest('[data-container-id]');
+        const name = row?.dataset.containerName || 'ce conteneur';
 
         if (action === 'logs') {
-            openLogsModal(id, this.getSocketInstance());
-            return;
-        }
-
-        const executeAction = async () => {
-            const originalChildren = Array.from(button.childNodes);
-            let currentToast = null;
-            try {
-                if (action === 'pull') {
-                    this.showPullLoadingState(button);
-                }
-
-                const card = button.closest('[data-container-id]');
-                toggleCardActionLoading(card, true);
-                button.disabled = true;
-                
-                currentToast = showToast("Action en cours...", "info", 0);
-                await actionContainer(id, action);
-
-                const messages = {
-                    'pull': "L'image a été mise à jour et le conteneur recréé.",
-                    'start': "Conteneur démarré avec succès.",
-                    'stop': "Conteneur arrêté avec succès.",
-                    'restart': "Conteneur redémarré avec succès.",
-                    'remove': "Conteneur supprimé avec succès."
-                };
-
-                if (currentToast && messages[action]) {
-                    currentToast.update(messages[action], "success");
-                }
-
-                // Force UI update
-                await this.grid.fetchAndRender();
-
-            } catch (error) {
-                console.error(`Erreur lors de l'action ${action}:`, error);
-                if (currentToast) {
-                    currentToast.update(error.message || "Une erreur est survenue", 'error');
-                } else {
-                    showToast(error.message || "Une erreur est survenue", 'error');
-                }
-            } finally {
-                button.disabled = false;
-                button.replaceChildren(...originalChildren);
-                const card = button.closest('[data-container-id]');
-                toggleCardActionLoading(card, false);
-            }
-        };
-
-        const containerName = button.closest('[data-container-id]')?.dataset?.containerName;
-        const isDockFlow = containerName && containerName.includes('dockflow');
-
-        if (action === 'stop') {
-            openConfirmationModal(
-                isDockFlow ? "Arrêter DockFlow" : "Arrêter le conteneur", 
-                isDockFlow ? "Êtes-vous sûr de vouloir arrêter ce conteneur ? Cela va couper le site et il faudra le relancer manuellement si besoin." : "Êtes-vous sûr de vouloir arrêter ce conteneur ?", 
-                executeAction, 
-                isDockFlow
-            );
-        } else if (action === 'restart') {
-            openConfirmationModal(
-                isDockFlow ? "Redémarrer DockFlow" : "Redémarrer le conteneur", 
-                isDockFlow ? "Êtes-vous sûr de vouloir redémarrer ce conteneur ? Cela va temporairement couper le site et il faudra peut-être le relancer manuellement si besoin." : "Êtes-vous sûr de vouloir redémarrer ce conteneur ?", 
-                executeAction, 
-                isDockFlow
-            );
-        } else if (action === 'remove') {
-            openConfirmationModal("Supprimer l'application", "Êtes-vous sûr de vouloir supprimer définitivement cette application ? Cette action est irréversible.", executeAction, true);
-        } else if (action === 'pull') {
-            openConfirmationModal("Mettre à jour & Recréer", "Attention : Cette action va stopper, supprimer puis recréer le conteneur avec la dernière image. Assurez-vous que vos données importantes sont sauvegardées dans des volumes persistants.", executeAction, true);
+            openLogsModal(id, name, this.getSocketInstance());
+        } else if (action === 'menu') {
+            this.openMenu(button, id, name, row.dataset.currentState === 'running');
         } else {
-            executeAction();
+            this.confirmAndRun(action, id, name);
         }
     }
 
-    showPullLoadingState(button) {
-        button.replaceChildren();
-        
-        const svgNS = "http://www.w3.org/2000/svg";
-        const svg = document.createElementNS(svgNS, "svg");
-        svg.setAttribute("class", "animate-spin h-4 w-4 inline-block mr-1");
-        svg.setAttribute("fill", "none");
-        svg.setAttribute("viewBox", "0 0 24 24");
-        
-        const circle = document.createElementNS(svgNS, "circle");
-        circle.setAttribute("class", "opacity-25");
-        circle.setAttribute("cx", "12");
-        circle.setAttribute("cy", "12");
-        circle.setAttribute("r", "10");
-        circle.setAttribute("stroke", "currentColor");
-        circle.setAttribute("stroke-width", "4");
-        
-        const path = document.createElementNS(svgNS, "path");
-        path.setAttribute("class", "opacity-75");
-        path.setAttribute("fill", "currentColor");
-        path.setAttribute("d", "M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z");
-        
-        svg.appendChild(circle);
-        svg.appendChild(path);
-        
-        button.appendChild(svg);
-        button.appendChild(document.createTextNode(" En cours..."));
+    openMenu(button, id, name, isRunning) {
+        const run = (action) => () => this.confirmAndRun(action, id, name);
+        toggleMenu(button, [
+            ...(isRunning ? [{ label: 'Redémarrer', onSelect: run('restart') }] : []),
+            { label: 'Mettre à jour l’image', onSelect: run('pull') },
+            'separator',
+            { label: 'Supprimer', tone: 'danger', onSelect: run('remove') },
+        ]);
+    }
+
+    confirmAndRun(action, id, name) {
+        const run = () => this.run(action, id, name);
+        // Stopping the container DockFlow itself runs in cuts this very page.
+        const isSelf = name.toLowerCase().includes('dockflow');
+
+        if (action === 'start') {
+            run();
+        } else if (action === 'stop' || action === 'restart') {
+            const verb = action === 'stop' ? 'Arrêter' : 'Redémarrer';
+            openConfirmationModal({
+                title: `${verb} « ${name} » ?`,
+                text: isSelf
+                    ? 'C’est le conteneur de DockFlow : cette page sera coupée, et il faudra peut-être le relancer depuis le serveur.'
+                    : action === 'stop'
+                      ? 'Les services de ce conteneur ne répondront plus jusqu’au prochain démarrage.'
+                      : 'Les services de ce conteneur seront indisponibles quelques secondes.',
+                confirmLabel: verb,
+                acknowledge: isSelf ? 'Je comprends que DockFlow sera coupé.' : null,
+                onConfirm: run,
+            });
+        } else if (action === 'pull') {
+            openConfirmationModal({
+                title: `Mettre à jour « ${name} » ?`,
+                text: 'DockFlow télécharge la dernière version de l’image puis recrée le conteneur avec la même configuration. En cas d’échec, l’ancien conteneur est remis en place. Les données hors volumes sont perdues.',
+                confirmLabel: 'Mettre à jour',
+                acknowledge: 'Les données à conserver sont dans des volumes.',
+                onConfirm: run,
+            });
+        } else if (action === 'remove') {
+            openConfirmationModal({
+                title: `Supprimer « ${name} » ?`,
+                text: 'Le conteneur et les données qui ne sont pas dans un volume sont supprimés définitivement. L’image et les volumes restent sur le serveur.',
+                confirmLabel: 'Supprimer',
+                tone: 'danger',
+                acknowledge: 'Je comprends que c’est définitif.',
+                onConfirm: run,
+            });
+        }
+    }
+
+    async run(action, id, name) {
+        const row = this.gridElement.querySelector(`[data-container-id="${id}"]`);
+        const [pending, done] = MESSAGES[action].map((text) => text.replace('{name}', name));
+        const toast = showToast(pending, 'info', 0);
+        setRowBusy(row, true);
+        try {
+            await actionContainer(id, action);
+            toast.update(done, 'success');
+            // The server pushes the new state as soon as Docker reports it; a reload is
+            // only needed without the socket.
+            if (!this.getSocketInstance()?.connected) {
+                await this.grid.fetchAndRender();
+            }
+        } catch (error) {
+            toast.update(error.message || 'L’action a échoué.', 'error', 8000);
+        } finally {
+            // The row may have been replaced by the state push in the meantime.
+            setRowBusy(this.gridElement.querySelector(`[data-container-id="${id}"]`), false);
+        }
     }
 }

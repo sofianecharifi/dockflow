@@ -1,0 +1,44 @@
+const assert = require('node:assert/strict');
+const { PassThrough } = require('node:stream');
+const { test } = require('node:test');
+const { demuxLogs } = require('../../src/lib/docker');
+
+function frame(type, text) {
+    const payload = Buffer.from(text);
+    const header = Buffer.alloc(8);
+    header[0] = type;
+    header.writeUInt32BE(payload.length, 4);
+    return Buffer.concat([header, payload]);
+}
+
+function collect(tty, chunks) {
+    const res = new PassThrough();
+    const received = [];
+    demuxLogs(res, tty, (type, chunk) => received.push([type, chunk.toString()]));
+    for (const chunk of chunks) {
+        res.write(chunk);
+    }
+    return received;
+}
+
+test('demuxLogs splits multiplexed frames into stdout and stderr', () => {
+    const data = Buffer.concat([frame(1, 'out line\n'), frame(2, 'err line\n')]);
+    assert.deepEqual(collect(false, [data]), [
+        ['stdout', 'out line\n'],
+        ['stderr', 'err line\n'],
+    ]);
+});
+
+test('demuxLogs reassembles a frame cut across network packets', () => {
+    const data = frame(1, 'a fairly long log line');
+    assert.deepEqual(
+        collect(false, [data.subarray(0, 5), data.subarray(5, 12), data.subarray(12)]),
+        [['stdout', 'a fairly long log line']],
+    );
+});
+
+test('demuxLogs passes TTY output through as stdout', () => {
+    assert.deepEqual(collect(true, ['raw \x1b[32mcolored\x1b[0m output']), [
+        ['stdout', 'raw \x1b[32mcolored\x1b[0m output'],
+    ]);
+});

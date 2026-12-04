@@ -1,65 +1,38 @@
-const { createOSUtils } = require('node-os-utils');
+const os = require('node:os');
 
-// Initialize OS utilities with a 500ms sampling interval and cache TTL 
-// to ensure fresh metrics without overloading the host CPU.
-const osUtils = createOSUtils({
-    cpu: {
-        samplingInterval: 200,
-        cacheTTL: 200
+function cpuTimes() {
+    let idle = 0;
+    let total = 0;
+    for (const { times } of os.cpus()) {
+        idle += times.idle;
+        total += times.user + times.nice + times.sys + times.irq + times.idle;
     }
-});
-
-const docker = require('../../config/docker');
-
-/**
- * Retrieves the current system metrics including CPU and Memory.
- * In case a specific metric fails to load, it falls back to null so the client UI 
- * can properly represent the unavailable state instead of falsely reporting 0%.
- * 
- * @returns {Promise<{cpu: number|null, ram: number|null, totalRam: number|null}>}
- */
-async function getSystemStats() {
-    let cpuPercentage = null;
-    let ramPercentage = null;
-    let totalRam = null;
-    let cpuModel = "Inconnu";
-
-    try {
-        const os = require('os');
-        const cpus = os.cpus();
-        if (cpus && cpus.length > 0) {
-            cpuModel = cpus[0].model;
-        }
-
-        const cpuResult = await osUtils.cpu.usage();
-        if (cpuResult && cpuResult.success) {
-            cpuPercentage = Math.round(cpuResult.data);
-        }
-
-        const memResult = await osUtils.memory.info();
-        if (memResult && memResult.success && memResult.data) {
-            ramPercentage = Math.round(memResult.data.usagePercentage || 0);
-        }
-
-        try {
-            const dockerInfo = await docker.info();
-            totalRam = dockerInfo.MemTotal;
-        } catch (e) {
-            console.error("Failed to retrieve docker info for total RAM:", e);
-        }
-
-        return {
-            cpu: cpuPercentage,
-            cpuModel: cpuModel,
-            ram: ramPercentage,
-            totalRam: totalRam
-        };
-    } catch (error) {
-        console.error("Failed to retrieve system statistics:", error);
-        return { cpu: null, cpuModel: "Erreur", ram: null, totalRam: null };
-    }
+    return { idle, total };
 }
 
-module.exports = {
-    getSystemStats
-};
+// CPU usage is the busy share of CPU time since the previous call (the stats loop interval).
+let previousCpu = cpuTimes();
+
+function cpuUsage() {
+    const current = cpuTimes();
+    const idle = current.idle - previousCpu.idle;
+    const total = current.total - previousCpu.total;
+    previousCpu = current;
+    return total > 0 ? Math.round(100 * (1 - idle / total)) : null;
+}
+
+/** Host CPU and RAM usage. A metric that cannot be read is null, so the UI can show it. */
+function getStats() {
+    const totalRam = os.totalmem();
+    const usedRam = totalRam - os.freemem();
+    return {
+        hostname: os.hostname(),
+        cpu: cpuUsage(),
+        cpuModel: os.cpus()[0]?.model ?? 'Inconnu',
+        ram: totalRam > 0 ? Math.round((100 * usedRam) / totalRam) : null,
+        usedRam,
+        totalRam,
+    };
+}
+
+module.exports = { getStats };

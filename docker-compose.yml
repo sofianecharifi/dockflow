@@ -7,4 +7,9 @@ services:
     volumes:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./backend/db:/app/backend/db
+    environment:
+      # Set to true when DockFlow is served over HTTPS.
+      COOKIE_SECURE: "false"
+      # Set to true (or a hop count) when DockFlow runs behind a reverse proxy.
+      TRUST_PROXY: "false"
     restart: unless-stopped

@@ -1,55 +1,42 @@
 import '../theme.js';
-// Restrict this page to Tauri or Capacitor environments
+
+// Only the desktop and mobile apps need a server address; the web page is served by it.
 if (!window.__TAURI__ && !window.Capacitor) {
     window.location.href = 'login.html';
 }
 
 const form = document.querySelector('form');
-const urlInput = document.getElementById('server_url');
+const input = document.getElementById('server_url');
+const error = document.getElementById('error-message');
+const submit = form.querySelector('button[type="submit"]');
+const LABEL = submit.textContent;
 
-let errorDiv = document.getElementById('error-message');
-if (!errorDiv) {
-    errorDiv = document.createElement('div');
-    errorDiv.id = 'error-message';
-    errorDiv.className = 'text-red-500 text-sm font-medium mb-4 text-center hidden';
-    form.prepend(errorDiv);
+function showError(text) {
+    error.textContent = text;
+    error.hidden = false;
 }
 
 form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    errorDiv.classList.add('hidden');
-    
-    let url = urlInput.value.trim();
-    // remove trailing slash
-    if (url.endsWith('/')) {
-        url = url.slice(0, -1);
-    }
-    
-    if (!url.startsWith('http://') && !url.startsWith('https://')) {
-        errorDiv.textContent = "L'URL doit commencer par http:// ou https://";
-        errorDiv.classList.remove('hidden');
+    error.hidden = true;
+
+    const url = input.value.trim().replace(/\/+$/, '');
+    if (!/^https?:\/\//.test(url)) {
+        showError('L’adresse doit commencer par http:// ou https://.');
         return;
     }
 
+    submit.disabled = true;
+    submit.textContent = 'Connexion…';
     try {
-        const submitBtn = form.querySelector('button[type="submit"]');
-        submitBtn.disabled = true;
-        submitBtn.textContent = 'Vérification...';
-
-        // try to reach the server to check if it's a dockflow instance
+        // Any DockFlow server answers this route without authentication.
         const response = await fetch(`${url}/api/auth/setup/status`);
-        if (!response.ok) throw new Error("Serveur injoignable ou invalide");
-        
-        // save to localstorage
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
         localStorage.setItem('dockflow_api_url', url);
-        
-        // redirect to login
         window.location.href = 'login.html';
-    } catch (error) {
-        errorDiv.textContent = "Impossible de se connecter au serveur. Vérifiez l'URL.";
-        errorDiv.classList.remove('hidden');
-        const submitBtn = form.querySelector('button[type="submit"]');
-        submitBtn.disabled = false;
-        submitBtn.textContent = 'Enregistrer';
+    } catch {
+        showError(`Aucun serveur DockFlow ne répond à ${url}. Vérifiez l’adresse et le port.`);
+        submit.disabled = false;
+        submit.textContent = LABEL;
     }
 });

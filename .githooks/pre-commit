@@ -1,0 +1,11 @@
+#!/bin/sh
+# Checks formatting and lint of the staged files with Biome. Skip once with: git commit --no-verify
+biome=node_modules/.bin/biome
+if [ ! -x "$biome" ]; then
+    echo "pre-commit: Biome is missing, run 'npm install' at the repository root." >&2
+    exit 1
+fi
+"$biome" check --staged --no-errors-on-unmatched --files-ignore-unknown=true || {
+    echo "pre-commit: run 'npm run format' at the repository root, then commit again." >&2
+    exit 1
+}

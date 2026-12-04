@@ -1,13 +1,16 @@
-import { createContainerCard, createEmptyStateCard } from '../card.js';
 import { getContainers } from '../../api/containers.api.js';
+import { describeStatus, formatBytes } from '../../format.js';
+import { createContainerRow, createEmptyRow } from '../row.js';
 
 export class ContainerGrid {
     constructor() {
         this.allContainers = [];
+        this.latestStats = null;
         this.currentSearchTerm = '';
         this.currentFilter = 'all';
 
         this.grid = document.getElementById('containers-grid');
+        this.summary = document.getElementById('containers-summary');
         this.searchInput = document.getElementById('container-search-input');
         this.filterGroup = document.getElementById('filter-btn-group');
 
@@ -15,31 +18,20 @@ export class ContainerGrid {
     }
 
     initEvents() {
-        if (this.searchInput) {
-            this.searchInput.addEventListener('input', (e) => {
-                this.currentSearchTerm = e.target.value;
-                this.applyFilters();
-            });
-        }
+        this.searchInput?.addEventListener('input', (e) => {
+            this.currentSearchTerm = e.target.value;
+            this.applyFilters();
+        });
 
-        if (this.filterGroup) {
-            const filterBtns = this.filterGroup.querySelectorAll('button');
-            filterBtns.forEach(btn => {
-                btn.addEventListener('click', (e) => {
-                    filterBtns.forEach(b => {
-                        b.classList.remove('bg-slate-700', 'text-white', 'shadow-sm');
-                        b.classList.add('text-slate-400');
-                    });
-                    
-                    const clickedBtn = e.target;
-                    clickedBtn.classList.remove('text-slate-400');
-                    clickedBtn.classList.add('bg-slate-700', 'text-white', 'shadow-sm');
-                    
-                    this.currentFilter = clickedBtn.dataset.filter;
-                    this.applyFilters();
-                });
-            });
-        }
+        this.filterGroup?.addEventListener('click', (e) => {
+            const button = e.target.closest('button[data-filter]');
+            if (!button) return;
+            for (const other of this.filterGroup.querySelectorAll('button')) {
+                other.setAttribute('aria-pressed', String(other === button));
+            }
+            this.currentFilter = button.dataset.filter;
+            this.applyFilters();
+        });
     }
 
     async fetchAndRender() {
@@ -49,196 +41,136 @@ export class ContainerGrid {
 
     renderGrid() {
         if (!this.grid) return;
-
-        this.grid.replaceChildren();
-        
-        this.allContainers.forEach((container) => {
-            const cardElement = createContainerCard(container);
-            this.grid.appendChild(cardElement);
-        });
-
+        // Running containers first, then by name: what needs attention is at the top.
+        const sorted = [...this.allContainers].sort(
+            (a, b) =>
+                (b.state === 'running') - (a.state === 'running') ||
+                (a.name || '').localeCompare(b.name || ''),
+        );
+        this.grid.replaceChildren(
+            ...sorted.map((container) => {
+                const row = createContainerRow(container);
+                // Stats pushed before this render (socket faster than the REST call) are not lost.
+                const stats = this.latestStats?.get(container.id);
+                if (stats) this.fillStats(row, stats);
+                return row;
+            }),
+        );
+        this.updateSummary();
         this.applyFilters(true);
+    }
 
-        // Animation de chargement initial via GSAP au lieu du CSS Tailwind
-        if (typeof gsap !== 'undefined') {
-            const visibleCards = Array.from(this.grid.children).filter(el => !el.classList.contains('hidden'));
-            if (visibleCards.length > 0) {
-                // Supprimer les transitions CSS temporairement pour éviter le conflit GSAP/Tailwind
-                visibleCards.forEach(el => el.classList.remove('transition-all', 'duration-300'));
-
-                gsap.fromTo(visibleCards, 
-                    { opacity: 0, y: 30 }, 
-                    { 
-                        opacity: 1, 
-                        y: 0, 
-                        duration: 0.5, 
-                        stagger: 0.08, 
-                        ease: "power2.out",
-                        onComplete: function() {
-                            // Restaurer les transitions pour le survol (hover)
-                            this.targets().forEach(el => el.classList.add('transition-all', 'duration-300'));
-                        }
-                    }
-                );
-            }
-        }
+    updateSummary() {
+        if (!this.summary) return;
+        const total = this.allContainers.length;
+        const running = this.allContainers.filter((c) => c.state === 'running').length;
+        this.summary.textContent =
+            total === 0
+                ? 'Aucun conteneur'
+                : `${total} au total, ${running} ${running > 1 ? 'actifs' : 'actif'}`;
     }
 
     applyFilters(skipAnimation = false) {
         if (!this.grid) return;
-
-        let visibleCount = 0;
-        const cards = Array.from(this.grid.querySelectorAll('[data-container-id]'));
-        let emptyStateCard = this.grid.querySelector('#empty-state-card');
-        
-        const flipAvailable = typeof Flip !== 'undefined' && typeof gsap !== 'undefined' && !skipAnimation;
-        let state;
-        
-        const allItems = [...cards];
-        if (emptyStateCard) allItems.push(emptyStateCard);
-
-        if (flipAvailable) {
-            const visibleElements = allItems.filter(el => !el.classList.contains('hidden'));
-            state = Flip.getState(visibleElements);
-        }
-
-        cards.forEach(card => {
-            const containerId = card.dataset.containerId;
-            const container = this.allContainers.find(c => c.id === containerId);
-            if (!container) return;
-
-            const matchesSearch = (container.name || '').toLowerCase().includes(this.currentSearchTerm.toLowerCase());
-            const isRunning = container.state === 'running';
-            const matchesFilter = this.currentFilter === 'all' || 
-                                  (this.currentFilter === 'running' && isRunning) || 
-                                  (this.currentFilter === 'stopped' && !isRunning);
-            
-            if (matchesSearch && matchesFilter) {
-                card.classList.remove('hidden');
-                visibleCount++;
-            } else {
-                card.classList.add('hidden');
-            }
-        });
-
-        if (visibleCount === 0) {
-            const message = this.allContainers.length === 0 ? "Aucune application détectée" : "Aucune application ne correspond à vos critères";
-            if (!emptyStateCard) {
-                emptyStateCard = createEmptyStateCard(message);
-                emptyStateCard.id = 'empty-state-card';
-                this.grid.appendChild(emptyStateCard);
-                allItems.push(emptyStateCard); // add to allItems so Flip knows about it
-            } else {
-                const p = emptyStateCard.querySelector('p');
-                if (p) p.textContent = message;
-                emptyStateCard.classList.remove('hidden');
-            }
+        // Rows move to their new places with a native view transition where available
+        // (each row has its own view-transition-name); elsewhere they simply jump.
+        const animate =
+            !skipAnimation &&
+            document.startViewTransition &&
+            !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (animate) {
+            document.startViewTransition(() => this.updateVisibility());
         } else {
-            if (emptyStateCard) {
-                emptyStateCard.classList.add('hidden');
-            }
-        }
-        
-        if (flipAvailable && state) {
-            // Targets: elements that are NOW visible OR were visible in state (so Flip can animate leaving ones)
-            const targets = allItems.filter(el => !el.classList.contains('hidden') || state.targets.includes(el));
-            
-            // Supprimer temporairement les transitions CSS pour éviter les conflits avec GSAP
-            targets.forEach(el => el.classList.remove('transition-all', 'duration-300'));
-            
-            Flip.from(state, {
-                targets: targets,
-                duration: 0.4,
-                ease: "power2.out",
-                absoluteOnLeave: true, // Prevents grid collapse
-                onEnter: elements => gsap.fromTo(elements, {opacity: 0, scale: 0.95}, {opacity: 1, scale: 1, duration: 0.4}),
-                onLeave: elements => gsap.to(elements, {opacity: 0, scale: 0.95, duration: 0.4}),
-                onComplete: () => {
-                    // Restaurer les transitions pour le survol (hover) une fois l'animation GSAP terminée
-                    targets.forEach(el => el.classList.add('transition-all', 'duration-300'));
-                }
-            });
+            this.updateVisibility();
         }
     }
 
+    updateVisibility() {
+        let visibleCount = 0;
+        const search = this.currentSearchTerm.trim().toLowerCase();
+
+        for (const row of this.grid.querySelectorAll('[data-container-id]')) {
+            const isRunning = row.dataset.currentState === 'running';
+            const visible =
+                row.dataset.containerName.toLowerCase().includes(search) &&
+                (this.currentFilter === 'all' ||
+                    (this.currentFilter === 'running' && isRunning) ||
+                    (this.currentFilter === 'stopped' && !isRunning));
+            row.hidden = !visible;
+            if (visible) visibleCount++;
+        }
+
+        this.grid.querySelector('#empty-state-card')?.remove();
+        if (visibleCount > 0) return;
+        this.grid.append(
+            this.allContainers.length === 0
+                ? createEmptyRow(
+                      'Aucun conteneur sur ce serveur',
+                      'Les conteneurs créés avec Docker apparaîtront ici dès leur création.',
+                  )
+                : createEmptyRow(
+                      'Aucun conteneur ne correspond',
+                      'Modifiez la recherche ou choisissez « Tous ».',
+                  ),
+        );
+    }
+
+    /** Applies a stats push: new or removed containers re-render the list, others update. */
     updateInPlace(containers) {
         if (!this.grid) return;
+        this.latestStats = new Map(containers.map((c) => [c.id, c]));
+
+        const ids = (list) =>
+            list
+                .map((c) => c.id)
+                .sort()
+                .join(',');
+        if (ids(this.allContainers) !== ids(containers)) {
+            // The push carries everything a row needs: no extra request.
+            this.allContainers = containers;
+            this.renderGrid();
+            return;
+        }
 
         let stateChanged = false;
+        for (const container of containers) {
+            const index = this.allContainers.findIndex((c) => c.id === container.id);
+            if (this.allContainers[index].state !== container.state) stateChanged = true;
+            this.allContainers[index] = { ...this.allContainers[index], ...container };
 
-        containers.forEach(container => {
-            const index = this.allContainers.findIndex(c => c.id === container.id);
-            if (index !== -1) {
-                if (this.allContainers[index].state !== container.state) {
-                    stateChanged = true;
-                }
-                this.allContainers[index] = { ...this.allContainers[index], ...container };
+            let row = this.grid.querySelector(`[data-container-id="${container.id}"]`);
+            if (!row) continue;
+            if (row.dataset.currentState !== container.state) {
+                // Running and stopped rows offer different actions: rebuild the row.
+                const newRow = createContainerRow(container);
+                row.replaceWith(newRow);
+                row = newRow;
             }
-
-            const card = this.grid.querySelector(`[data-container-id="${container.id}"]`);
-            const isRunning = container.state === 'running';
-
-            if (card) {
-                const currentState = card.dataset.currentState;
-                if (currentState && currentState !== container.state) {
-                    const newCard = createContainerCard(container);
-                    card.replaceWith(newCard);
-                    return;
-                }
-
-                const ramEl = card.querySelector(`[data-stat-ram="${container.id}"]`);
-                if (ramEl) {
-                    ramEl.classList.remove('animate-pulse');
-                    ramEl.textContent = isRunning ? this.formatBytes(container.ramUsage) : '0 B';
-                }
-
-                const diskEl = card.querySelector(`[data-stat-disk="${container.id}"]`);
-                if (diskEl) {
-                    diskEl.classList.remove('animate-pulse');
-                    diskEl.textContent = this.formatBytes(container.sizeRw);
-                }
-
-                const statusEl = card.querySelector(`[data-stat-status="${container.id}"]`);
-                if (statusEl) {
-                    statusEl.textContent = container.status || (isRunning ? 'En ligne' : 'Stoppé');
-                    statusEl.className = `text-sm font-medium ${isRunning ? 'text-emerald-400' : 'text-red-400'}`;
-                }
-
-                const badgeDot = card.querySelector('.relative.inline-flex.rounded-full.h-3.w-3');
-                const badgePing = card.querySelector('.animate-ping');
-
-                if (isRunning) {
-                    if (badgeDot) badgeDot.className = 'relative inline-flex rounded-full h-3 w-3 bg-emerald-500';
-                    if (!badgePing && badgeDot) {
-                        const newPing = document.createElement('span');
-                        newPing.className = 'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
-                        badgeDot.parentElement.insertBefore(newPing, badgeDot);
-                    }
-                } else {
-                    if (badgeDot) badgeDot.className = 'relative inline-flex rounded-full h-3 w-3 bg-red-500';
-                    if (badgePing) badgePing.remove();
-                }
-            }
-        });
-
-        if (this.allContainers.length !== containers.length) {
-            this.fetchAndRender();
-        } else {
-            const currentIds = this.allContainers.map(c => c.id).sort().join(',');
-            const newIds = containers.map(c => c.id).sort().join(',');
-            if (currentIds !== newIds) {
-                this.fetchAndRender();
-            } else if (stateChanged) {
-                this.applyFilters();
-            }
+            this.fillStats(row, container);
+        }
+        if (stateChanged) {
+            this.updateSummary();
+            this.applyFilters();
         }
     }
 
-    formatBytes(bytes) {
-        if (bytes === 0 || !bytes) return '0 B';
-        const k = 1024;
-        const sizes = ['B', 'KB', 'MB', 'GB', 'TB'];
-        const i = Math.floor(Math.log(bytes) / Math.log(k));
-        return parseFloat((bytes / Math.pow(k, i)).toFixed(2)) + ' ' + sizes[i];
+    fillStats(row, container) {
+        const isRunning = container.state === 'running';
+        const { text, tone } = describeStatus(container.state, container.status);
+
+        const status = row.querySelector('[data-stat-status]');
+        if (status) {
+            status.textContent = text;
+            status.dataset.tone = tone;
+        }
+        const dot = row.querySelector('[data-stat-dot]');
+        if (dot) dot.dataset.tone = tone;
+
+        const ram = row.querySelector('[data-stat-ram]');
+        if (ram) ram.textContent = isRunning ? formatBytes(container.ramUsage) : '–';
+
+        const disk = row.querySelector('[data-stat-disk]');
+        if (disk && container.sizeRw !== undefined)
+            disk.textContent = formatBytes(container.sizeRw);
     }
 }

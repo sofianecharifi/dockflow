@@ -1,95 +1,61 @@
-class UserController {
-    constructor(userService) {
-        this.service = userService;
-        
-        // Bind methods
-        this.getUsers = this.getUsers.bind(this);
-        this.createUser = this.createUser.bind(this);
-        this.updateUser = this.updateUser.bind(this);
-        this.deleteUser = this.deleteUser.bind(this);
-    }
+const { HttpError } = require('../../lib/http-error');
+const { requireStrings, assertEmail, assertPassword, assertRole } = require('../../lib/validate');
+const users = require('./users.service');
 
-    async getUsers(req, res) {
-        try {
-            const users = await this.service.getAllUsers();
-            return res.json(users);
-        } catch (error) {
-            console.error('Error fetching users:', error);
-            return res.status(500).json({ message: 'Internal Server Error' });
-        }
-    }
-
-    async createUser(req, res) {
-        try {
-            const { email, username, password, role } = req.body || {};
-            if (!email || !username || !password || !role) {
-                return res.status(400).json({ message: 'Tous les champs (email, username, password, role) sont requis.' });
-            }
-
-            if (password.length < 8) {
-                return res.status(400).json({ message: 'Le mot de passe doit faire au moins 8 caractères.' });
-            }
-
-            await this.service.createUser({ email, username, password, role });
-            return res.status(201).json({ message: 'Utilisateur créé avec succès.' });
-        } catch (error) {
-            console.error('Error creating user:', error);
-            if (error.message && error.message.includes('UNIQUE constraint failed')) {
-                return res.status(409).json({ message: 'Cet email est déjà utilisé.' });
-            }
-            return res.status(500).json({ message: 'Internal Server Error' });
-        }
-    }
-
-    async updateUser(req, res) {
-        try {
-            const { id } = req.params;
-            const { email, username, role, password } = req.body || {};
-
-            if (!email || !username || !role) {
-                return res.status(400).json({ message: 'Email, username et role sont requis.' });
-            }
-
-            if (password && password.trim() !== '' && password.length < 8) {
-                return res.status(400).json({ message: 'Le mot de passe doit faire au moins 8 caractères.' });
-            }
-
-            const updated = await this.service.updateUser(id, { email, username, role, password });
-            if (!updated) {
-                return res.status(404).json({ message: 'Utilisateur non trouvé.' });
-            }
-
-            return res.json({ message: 'Utilisateur mis à jour avec succès.' });
-        } catch (error) {
-            console.error('Error updating user:', error);
-            if (error.message && error.message.includes('UNIQUE constraint failed')) {
-                return res.status(409).json({ message: 'Cet email est déjà utilisé par un autre compte.' });
-            }
-            return res.status(500).json({ message: 'Internal Server Error' });
-        }
-    }
-
-    async deleteUser(req, res) {
-        try {
-            const { id } = req.params;
-            
-            // Prevent self-deletion
-            if (parseInt(id, 10) === req.user.id) {
-                return res.status(403).json({ message: 'Vous ne pouvez pas supprimer votre propre compte administrateur.' });
-            }
-
-            const deleted = await this.service.deleteUser(id);
-            if (!deleted) {
-                return res.status(404).json({ message: 'Utilisateur non trouvé.' });
-            }
-
-            return res.json({ message: 'Utilisateur supprimé avec succès.' });
-        } catch (error) {
-            console.error('Error deleting user:', error);
-            return res.status(500).json({ message: 'Internal Server Error' });
-        }
-    }
+function list(req, res) {
+    res.json(users.list());
 }
 
-const userService = require('./users.service');
-module.exports = new UserController(userService);
+async function create(req, res) {
+    const { email, username, password, role } = requireStrings(
+        req.body,
+        ['email', 'username', 'password', 'role'],
+        'Email, nom d’utilisateur, mot de passe et rôle sont requis.',
+    );
+    assertEmail(email);
+    assertPassword(password);
+    assertRole(role);
+
+    await users.create({ email, username, password, role });
+    res.status(201).json({ message: 'Utilisateur créé.' });
+}
+
+async function update(req, res) {
+    const { email, username, role, password } = requireStrings(
+        req.body,
+        ['email', 'username', 'role'],
+        'Email, nom d’utilisateur et rôle sont requis.',
+    );
+    assertEmail(email);
+    assertRole(role);
+    if (Number(req.params.id) === req.user.id && role !== 'admin') {
+        throw new HttpError(403, 'Vous ne pouvez pas retirer votre propre rôle administrateur.');
+    }
+    const newPassword = typeof password === 'string' && password.trim() !== '' ? password : null;
+    if (newPassword) {
+        assertPassword(newPassword);
+    }
+
+    const updated = await users.update(req.params.id, {
+        email,
+        username,
+        role,
+        password: newPassword,
+    });
+    if (!updated) {
+        throw new HttpError(404, 'Utilisateur introuvable.');
+    }
+    res.json({ message: 'Utilisateur mis à jour.' });
+}
+
+function remove(req, res) {
+    if (Number(req.params.id) === req.user.id) {
+        throw new HttpError(403, 'Vous ne pouvez pas supprimer votre propre compte ici.');
+    }
+    if (!users.remove(req.params.id)) {
+        throw new HttpError(404, 'Utilisateur introuvable.');
+    }
+    res.json({ message: 'Utilisateur supprimé.' });
+}
+
+module.exports = { list, create, update, remove };

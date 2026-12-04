@@ -1,14 +1,14 @@
 const express = require('express');
-const router = express.Router();
-const userController = require('./users.controller');
-const requireAdmin = require('../../middlewares/requireAdmin');
+const { requireAdmin } = require('../../middlewares/auth');
+const users = require('./users.controller');
 
-// All user management routes require admin privileges
+const router = express.Router();
+
 router.use(requireAdmin);
 
-router.get('/', userController.getUsers);
-router.post('/', userController.createUser);
-router.put('/:id', userController.updateUser);
-router.delete('/:id', userController.deleteUser);
+router.get('/', users.list);
+router.post('/', users.create);
+router.put('/:id', users.update);
+router.delete('/:id', users.remove);
 
 module.exports = router;

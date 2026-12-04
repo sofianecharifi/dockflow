@@ -1,0 +1,14 @@
+{
+  "name": "dockflow-tooling",
+  "private": true,
+  "description": "Repository-wide formatter, linter and git hook. The app itself lives in backend/ and frontend/.",
+  "scripts": {
+    "lint": "biome check .",
+    "format": "biome check --write .",
+    "test:frontend": "node --test 'frontend/test/*.test.mjs'",
+    "prepare": "git config core.hooksPath .githooks || true"
+  },
+  "devDependencies": {
+    "@biomejs/biome": "^2.6.10"
+  }
+}

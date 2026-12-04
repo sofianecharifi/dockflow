@@ -1,11 +1,11 @@
-const fs = require('fs');
-const path = require('path');
+const fs = require('node:fs');
+const path = require('node:path');
 
 const srcDir = __dirname;
 const destDir = path.join(__dirname, 'www');
 
 // Create www directory if it doesn't exist
-if (!fs.existsSync(destDir)){
+if (!fs.existsSync(destDir)) {
     fs.mkdirSync(destDir, { recursive: true });
 }
 
@@ -13,11 +13,11 @@ if (!fs.existsSync(destDir)){
 function copyDir(src, dest) {
     if (!fs.existsSync(src)) return;
     if (!fs.existsSync(dest)) fs.mkdirSync(dest, { recursive: true });
-    let entries = fs.readdirSync(src, { withFileTypes: true });
+    const entries = fs.readdirSync(src, { withFileTypes: true });
 
-    for (let entry of entries) {
-        let srcPath = path.join(src, entry.name);
-        let destPath = path.join(dest, entry.name);
+    for (const entry of entries) {
+        const srcPath = path.join(src, entry.name);
+        const destPath = path.join(dest, entry.name);
 
         entry.isDirectory() ? copyDir(srcPath, destPath) : fs.copyFileSync(srcPath, destPath);
     }
@@ -32,7 +32,7 @@ for (const file of files) {
 }
 
 // Copy necessary folders
-['css', 'js'].forEach(folder => {
+['css', 'js'].forEach((folder) => {
     copyDir(path.join(srcDir, folder), path.join(destDir, folder));
 });
 

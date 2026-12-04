@@ -1,31 +1,29 @@
 {
-  "name": "backend",
+  "name": "dockflow-backend",
   "version": "1.0.0",
-  "description": "",
+  "private": true,
+  "description": "DockFlow API: Docker management backend",
   "main": "app.js",
-  "scripts": {
-    "dev": "nodemon app.js",
-    "start": "node app.js"
-  },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "type": "commonjs",
+  "engines": {
+    "node": ">=22.9"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env app.js",
+    "dev": "node --env-file-if-exists=.env --watch app.js",
+    "test": "node --test"
+  },
   "dependencies": {
     "bcrypt": "^6.0.0",
     "better-sqlite3": "^11.8.1",
-    "cookie": "^1.1.1",
     "cookie-parser": "^1.4.7",
-    "cookieparser": "^0.1.0",
     "cors": "^2.8.6",
-    "dockerode": "^5.0.0",
-    "dotenv": "^17.4.2",
     "express": "^5.2.1",
     "jsonwebtoken": "^9.0.3",
     "morgan": "^1.11.0",
-    "node-os-utils": "^2.0.3",
-    "nodemon": "^3.1.14",
-    "socket.io": "^4.8.3",
-    "ws": "^8.20.1"
+    "socket.io": "^4.8.3"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
   }
 }

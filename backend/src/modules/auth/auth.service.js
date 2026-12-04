@@ -1,126 +1,110 @@
+const crypto = require('node:crypto');
 const bcrypt = require('bcrypt');
-const jsonwebtoken = require('jsonwebtoken');
-const crypto = require('crypto');
 const db = require('../../config/database');
-const userService = require('../users/users.service');
+const { HttpError } = require('../../lib/http-error');
+const users = require('../users/users.service');
+const { signAccessToken } = require('./tokens');
 
-class AuthService {
-    async isSetupRequired() {
-        const row = await db.getAsync('SELECT COUNT(*) as count FROM users');
-        return row.count === 0;
+const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
+
+// Only a hash is stored, so a leaked database does not leak usable sessions.
+function hashToken(token) {
+    return crypto.createHash('sha256').update(token).digest('hex');
+}
+
+function issueTokens(user) {
+    const refreshToken = crypto.randomBytes(40).toString('hex');
+    const expiresAt = new Date(Date.now() + REFRESH_TOKEN_TTL_MS).toISOString();
+    db.prepare('INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)').run(
+        user.id,
+        hashToken(refreshToken),
+        expiresAt,
+    );
+    return { accessToken: signAccessToken(user), refreshToken };
+}
+
+function isSetupRequired() {
+    return users.count() === 0;
+}
+
+async function setupAdmin(email, password) {
+    const alreadySetUp = () => new HttpError(403, 'Le système est déjà initialisé.');
+    if (!isSetupRequired()) {
+        throw alreadySetUp();
     }
-
-    async generateTokens(user) {
-        // Access Token expires in 15 minutes
-        const accessToken = jsonwebtoken.sign(
-            { id: user.id, role: user.role },
-            process.env.JWT_SECRET,
-            { expiresIn: '15m' }
-        );
-
-        // Generate a random string for the refresh token
-        const refreshToken = crypto.randomBytes(40).toString('hex');
-        
-        // Hash it for DB storage
-        const tokenHash = crypto.createHash('sha256').update(refreshToken).digest('hex');
-        
-        // Expires in 7 days
-        const expiresAt = new Date();
-        expiresAt.setDate(expiresAt.getDate() + 7);
-
-        await db.runAsync(
-            'INSERT INTO refresh_tokens (user_id, token_hash, expires_at) VALUES (?, ?, ?)',
-            [user.id, tokenHash, expiresAt.toISOString()]
-        );
-
-        return { accessToken, refreshToken };
+    const passwordHash = await users.hashPassword(password);
+    // Checked again after the await: a concurrent request may have created the admin meanwhile.
+    if (!isSetupRequired()) {
+        throw alreadySetUp();
     }
+    users.insert({ email, username: 'Admin', passwordHash, role: 'admin' });
+}
 
-    async authenticate(email, password) {
-        const user = await db.getAsync('SELECT * FROM users WHERE email = ?', [email]);
-        if (!user) return null;
-
-        const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) return null;
-
-        return await this.generateTokens(user);
+/** Returns new tokens, or null when the credentials are wrong. */
+async function login(email, password) {
+    const user = db.prepare('SELECT id, role, password FROM users WHERE email = ?').get(email);
+    if (!user || !(await bcrypt.compare(password, user.password))) {
+        return null;
     }
+    return issueTokens(user);
+}
 
-    async refreshToken(tokenStr) {
-        if (!tokenStr) throw new Error('NO_TOKEN');
+/** Single-use refresh: the presented token is deleted and a new pair is issued. */
+function refresh(refreshToken) {
+    // expires_at is an ISO string, so compare with one: CURRENT_TIMESTAMP has another format.
+    const now = new Date().toISOString();
+    db.prepare('DELETE FROM refresh_tokens WHERE expires_at <= ?').run(now);
 
-        // Cleanup expired tokens randomly or on request (good practice)
-        await db.runAsync('DELETE FROM refresh_tokens WHERE expires_at < CURRENT_TIMESTAMP');
-
-        const tokenHash = crypto.createHash('sha256').update(tokenStr).digest('hex');
-        const record = await db.getAsync(
-            'SELECT * FROM refresh_tokens WHERE token_hash = ? AND expires_at >= CURRENT_TIMESTAMP',
-            [tokenHash]
-        );
-
-        if (!record) {
-            throw new Error('INVALID_TOKEN');
-        }
-
-        // Delete the used refresh token (rotation)
-        await db.runAsync('DELETE FROM refresh_tokens WHERE id = ?', [record.id]);
-
-        // Get user for new tokens
-        const user = await db.getAsync('SELECT id, email, username, role FROM users WHERE id = ?', [record.user_id]);
-        if (!user) {
-            throw new Error('USER_NOT_FOUND');
-        }
-
-        return await this.generateTokens(user);
+    const record = db
+        .prepare('SELECT id, user_id FROM refresh_tokens WHERE token_hash = ? AND expires_at > ?')
+        .get(hashToken(refreshToken), now);
+    if (!record) {
+        return null;
     }
+    db.prepare('DELETE FROM refresh_tokens WHERE id = ?').run(record.id);
 
-    async revokeToken(tokenStr) {
-        if (!tokenStr) return;
-        const tokenHash = crypto.createHash('sha256').update(tokenStr).digest('hex');
-        await db.runAsync('DELETE FROM refresh_tokens WHERE token_hash = ?', [tokenHash]);
+    const user = users.findById(record.user_id);
+    return user ? issueTokens(user) : null;
+}
+
+function revoke(refreshToken) {
+    db.prepare('DELETE FROM refresh_tokens WHERE token_hash = ?').run(hashToken(refreshToken));
+}
+
+async function verifyPassword(userId, password) {
+    const row = db.prepare('SELECT password FROM users WHERE id = ?').get(userId);
+    if (!row) {
+        throw new HttpError(404, 'Utilisateur introuvable.');
     }
-
-    async setupAdmin(email, password) {
-        const isRequired = await this.isSetupRequired();
-        if (!isRequired) {
-            throw new Error('ALREADY_SETUP');
-        }
-
-        const hashedPassword = await bcrypt.hash(password, 10);
-        await db.runAsync(
-            "INSERT INTO users (email, username, password, role) VALUES (?, 'Admin', ?, 'admin')", 
-            [email, hashedPassword]
-        );
-    }
-
-    async getUserProfile(userId) {
-        return await db.getAsync('SELECT id, email, username, role FROM users WHERE id = ?', [userId]);
-    }
-
-    async updateProfile(userId, username, email) {
-        await db.runAsync('UPDATE users SET username = ?, email = ? WHERE id = ?', [username, email, userId]);
-    }
-
-    async verifyPassword(userId, password) {
-        const user = await db.getAsync('SELECT password FROM users WHERE id = ?', [userId]);
-        if (!user) throw new Error('USER_NOT_FOUND');
-
-        const isMatch = await bcrypt.compare(password, user.password);
-        if (!isMatch) throw new Error('INVALID_PASSWORD');
-        return true;
-    }
-
-    async changePassword(userId, currentPassword, newPassword) {
-        await this.verifyPassword(userId, currentPassword);
-
-        const hashedPassword = await bcrypt.hash(newPassword, 10);
-        await db.runAsync('UPDATE users SET password = ? WHERE id = ?', [hashedPassword, userId]);
-    }
-
-    async deleteAccount(userId, password) {
-        await this.verifyPassword(userId, password);
-        await userService.deleteUser(userId);
+    // 403, not 401: the client treats 401 as an expired session and would refresh and retry.
+    if (!(await bcrypt.compare(password, row.password))) {
+        throw new HttpError(403, 'Mot de passe incorrect.');
     }
 }
 
-module.exports = new AuthService();
+/** Signs out every other session; the one identified by currentRefreshToken stays valid. */
+async function changePassword(userId, currentPassword, newPassword, currentRefreshToken) {
+    await verifyPassword(userId, currentPassword);
+    await users.setPassword(userId, newPassword);
+    users.revokeSessions(userId, currentRefreshToken ? hashToken(currentRefreshToken) : null);
+}
+
+async function deleteAccount(userId, password) {
+    await verifyPassword(userId, password);
+    const user = users.findById(userId);
+    if (user.role === 'admin' && users.countAdmins() === 1) {
+        throw new HttpError(409, 'Impossible de supprimer le dernier compte administrateur.');
+    }
+    users.remove(userId);
+}
+
+module.exports = {
+    REFRESH_TOKEN_TTL_MS,
+    isSetupRequired,
+    setupAdmin,
+    login,
+    refresh,
+    revoke,
+    changePassword,
+    deleteAccount,
+};
