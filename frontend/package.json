@@ -1,12 +1,11 @@
 {
   "name": "dockflow",
   "version": "1.0.0",
-  "description": "",
-  "main": "main.js",
+  "description": "DockFlow web interface, packaged for Android (Capacitor) and desktop (Tauri).",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1",
     "build:css": "npx @tailwindcss/cli -i ./css/style.css -o ./css/output.css --minify",
-    "build": "npm run build:css && node build.js"
+    "build": "npm run build:css && node build.js",
+    "android:sync": "npm run build && npx cap sync android"
   },
   "keywords": [],
   "author": "",
@@ -16,13 +15,11 @@
     "@capacitor/android": "^8.3.4",
     "@capacitor/cli": "^8.3.4",
     "@capacitor/core": "^8.3.4",
-    "@capacitor/ios": "^8.3.4",
     "@tailwindcss/cli": "^4.3.0",
     "tailwindcss": "^4.3.0"
   },
   "devDependencies": {
-    "@tauri-apps/cli": "^2.11.4",
-    "electron": "^42.4.1",
-    "electron-builder": "^26.15.3"
-  }
+    "@tauri-apps/cli": "^2.11.4"
+  },
+  "private": true
 }

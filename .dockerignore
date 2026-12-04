@@ -12,7 +12,6 @@ backend/db
 backend/test
 
 frontend/android
-frontend/ios
 frontend/src-tauri
 frontend/www
 frontend/dist

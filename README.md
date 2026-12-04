@@ -5,7 +5,7 @@ memory use, start / stop / restart / remove them, pull a new image and recreate 
 and read their logs live.
 
 It runs as a single container next to the Docker socket. The same UI is available in a
-browser, as a desktop app (Tauri) and as a mobile app (Capacitor).
+browser, as a desktop app (Tauri) and as an Android app (Capacitor). The Android APK is on the [Releases](../../releases) page.
 
 ## Quick start
 

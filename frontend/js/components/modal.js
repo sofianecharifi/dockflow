@@ -18,8 +18,7 @@ export function openLogsModal(id, name, socket) {
 }
 
 async function downloadLogs(dialog, button) {
-    const isApp =
-        window.Capacitor || window.__TAURI__ || window.navigator?.userAgent.includes('Electron');
+    const isApp = window.Capacitor || window.__TAURI__;
     const API_BASE = isApp ? localStorage.getItem('dockflow_api_url') || '' : '';
     const { containerId, containerName } = dialog.dataset;
 

@@ -14,7 +14,6 @@
       "!frontend/js/vendor",
       "!frontend/js/socket.io.min.js",
       "!frontend/android",
-      "!frontend/ios",
       "!frontend/src-tauri"
     ]
   },

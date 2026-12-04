@@ -1,7 +1,6 @@
 import { clearToken, getToken, saveToken } from '../auth.store.js';
 
-const isApp =
-    window.Capacitor || window.__TAURI__ || window.navigator?.userAgent.includes('Electron');
+const isApp = window.Capacitor || window.__TAURI__;
 export let API_BASE = '';
 if (isApp) {
     API_BASE = localStorage.getItem('dockflow_api_url');
