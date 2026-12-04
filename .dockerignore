@@ -1,38 +1,24 @@
-# Dépendances
+# Only backend sources and the static frontend are needed in the image.
 **/node_modules
-node_modules
-backend/node_modules
-frontend/node_modules
+**/.env
+**/.env.*
+**/*.log
+.git
+.github
+.idea
+.vscode
 
-# Dossiers de compilation Tauri et Rust
-frontend/src-tauri/target/
-frontend/src-tauri/gen/
+backend/db
+backend/test
 
-# Dossiers de compilation frontend
-frontend/dist
 frontend/android
 frontend/ios
+frontend/src-tauri
 frontend/www
-**/dist
-**/build
-
-# Fichiers et dossiers Git et IDE
-.git
-**/.git
-.github
-**/.github
-.idea
-**/.idea
-.vscode
-**/.vscode
-
-# Fichiers d'environnement
-.env
-**/.env
-.env.*
-
-# Logs
-npm-debug.log
-yarn-error.log
-yarn-debug.log
-*.log
+frontend/dist
+frontend/package.json
+frontend/package-lock.json
+frontend/build.js
+frontend/main.js
+frontend/tailwind.config.js
+frontend/capacitor.config.json

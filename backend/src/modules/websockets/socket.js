@@ -11,7 +11,7 @@ function startStatsBroadcast(io) {
     const broadcast = async () => {
         if (io.engine.clientsCount > 0) {
             try {
-                io.emit('system-stats', await system.getStats());
+                io.emit('system-stats', system.getStats());
                 io.emit('containers-stats', await containers.listWithStats());
             } catch (err) {
                 console.error('Stats broadcast failed:', err.message);

@@ -1,35 +1,35 @@
 const os = require('node:os');
-const { createOSUtils } = require('node-os-utils');
-const docker = require('../../config/docker');
 
-const osUtils = createOSUtils({ cpu: { samplingInterval: 200, cacheTTL: 200 } });
+function cpuTimes() {
+    let idle = 0;
+    let total = 0;
+    for (const { times } of os.cpus()) {
+        idle += times.idle;
+        total += times.user + times.nice + times.sys + times.irq + times.idle;
+    }
+    return { idle, total };
+}
 
-/** Metrics that cannot be read are null, so the UI shows "unavailable" rather than 0 %. */
-async function getStats() {
-    const stats = {
-        cpu: null,
+// CPU usage is the busy share of CPU time since the previous call (the stats loop interval).
+let previousCpu = cpuTimes();
+
+function cpuUsage() {
+    const current = cpuTimes();
+    const idle = current.idle - previousCpu.idle;
+    const total = current.total - previousCpu.total;
+    previousCpu = current;
+    return total > 0 ? Math.round(100 * (1 - idle / total)) : null;
+}
+
+/** Host CPU and RAM usage. A metric that cannot be read is null, so the UI can show it. */
+function getStats() {
+    const totalRam = os.totalmem();
+    return {
+        cpu: cpuUsage(),
         cpuModel: os.cpus()[0]?.model ?? 'Inconnu',
-        ram: null,
-        totalRam: null,
+        ram: totalRam > 0 ? Math.round(100 * (1 - os.freemem() / totalRam)) : null,
+        totalRam,
     };
-
-    const cpu = await osUtils.cpu.usage();
-    if (cpu?.success) {
-        stats.cpu = Math.round(cpu.data);
-    }
-
-    const memory = await osUtils.memory.info();
-    if (memory?.success && memory.data) {
-        stats.ram = Math.round(memory.data.usagePercentage || 0);
-    }
-
-    try {
-        stats.totalRam = (await docker.info()).MemTotal;
-    } catch (err) {
-        console.error('Cannot read total RAM from Docker:', err.message);
-    }
-
-    return stats;
 }
 
 module.exports = { getStats };
