@@ -1,9 +1,5 @@
-const Docker = require("dockerode");
+const Docker = require('dockerode');
 
-const isWindows = process.platform === "win32";
+const socketPath = process.platform === 'win32' ? '//./pipe/docker_engine' : '/var/run/docker.sock';
 
-const docker = new Docker({
-    socketPath: isWindows ? "//./pipe/docker_engine" : "/var/run/docker.sock"
-});
-
-module.exports = docker;
+module.exports = new Docker({ socketPath });

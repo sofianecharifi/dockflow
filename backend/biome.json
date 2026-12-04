@@ -7,7 +7,7 @@
     "root": ".."
   },
   "files": {
-    "includes": ["**/*.js", "**/*.json", "!db/**", "!package-lock.json"]
+    "includes": ["**/*.js", "**/*.json", "!db", "!package-lock.json"]
   },
   "formatter": {
     "enabled": true,
@@ -30,6 +30,9 @@
             "allow": ["error", "warn", "info"]
           }
         }
+      },
+      "correctness": {
+        "noUnusedFunctionParameters": "off"
       }
     }
   },
