@@ -67,8 +67,11 @@ export class ContainerActions {
                     currentToast.update(messages[action], 'success');
                 }
 
-                // Force UI update
-                await this.grid.fetchAndRender();
+                // The server pushes the new state as soon as Docker reports it; a full reload
+                // (which replays the entrance animation) is only needed without the socket.
+                if (!this.getSocketInstance()?.connected) {
+                    await this.grid.fetchAndRender();
+                }
             } catch (error) {
                 console.error(`Erreur lors de l'action ${action}:`, error);
                 if (currentToast) {

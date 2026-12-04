@@ -1,5 +1,6 @@
 export function createContainerCard(container) {
     const card = document.createElement('div');
+    card.style.viewTransitionName = `card-${container.id}`;
     card.className =
         'bg-[#1e293b] border border-white/[0.04] rounded-2xl shadow-lg overflow-hidden flex flex-col transition-all duration-300 hover:shadow-2xl hover:shadow-blue-500/20 hover:border-blue-500/30 hover:-translate-y-1';
 

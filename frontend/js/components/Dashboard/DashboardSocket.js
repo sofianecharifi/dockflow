@@ -57,103 +57,65 @@ export class DashboardSocket {
                 this.grid.updateInPlace(containers);
             });
             this.socket.on('container-logs', (data) => this.handleContainerLogs(data));
+
+            // A hidden tab needs no stats: disconnecting lets the server stop polling Docker
+            // (and saves a phone's battery). The server pushes fresh stats on reconnect.
+            document.addEventListener('visibilitychange', () => {
+                const logsOpen = !document
+                    .getElementById('logs-modal')
+                    ?.classList.contains('hidden');
+                if (document.hidden && !logsOpen) {
+                    this.socket.disconnect();
+                } else if (!document.hidden && this.socket.disconnected) {
+                    this.socket.connect();
+                }
+            });
         } else {
             console.warn("Socket.io n'est pas encore inclus dans la page !");
         }
     }
 
     handleSystemStats(stats) {
-        if (!this.currentStats) this.currentStats = { cpu: 0, ram: 0 };
-        const gsapAvailable = typeof gsap !== 'undefined';
-
-        const cpuGauge = document.getElementById('cpu-gauge');
-        const cpuText = document.getElementById('cpu-text');
-        const cpuModelEl = document.getElementById('cpu-model');
-
-        if (cpuGauge && cpuText && stats.cpu !== undefined && stats.cpu !== null) {
-            cpuText.classList.remove('animate-pulse');
-
-            if (gsapAvailable) {
-                gsap.to(this.currentStats, {
-                    cpu: stats.cpu,
-                    duration: 0.8,
-                    ease: 'power2.out',
-                    onUpdate: () => {
-                        const val = this.currentStats.cpu.toFixed(1);
-                        cpuText.textContent = `${val}%`;
-                    },
-                });
-                gsap.to(cpuGauge, {
-                    width: `${stats.cpu}%`,
-                    duration: 0.8,
-                    ease: 'power2.out',
-                });
-            } else {
-                cpuGauge.style.width = `${stats.cpu}%`;
-                cpuText.textContent = `${stats.cpu}%`;
+        // The width change is animated by the gauges' CSS transition.
+        const renderGauge = (name, value, colors, suffix = '') => {
+            const gauge = document.getElementById(`${name}-gauge`);
+            const text = document.getElementById(`${name}-text`);
+            if (!gauge || !text || value === undefined) return;
+            text.classList.remove('animate-pulse');
+            if (value === null) {
+                gauge.style.width = '0%';
+                text.textContent = 'N/A';
+                return;
             }
+            gauge.style.width = `${value}%`;
+            text.textContent = `${value.toFixed(1)}%${suffix}`;
+            const color = value > 85 ? colors[2] : value > 60 ? colors[1] : colors[0];
+            gauge.className = `h-2.5 rounded-full transition-all duration-300 ease-out ${color}`;
+        };
 
-            cpuGauge.className =
-                'h-2.5 rounded-full ' +
-                (stats.cpu > 85
-                    ? 'bg-red-500 shadow-sm shadow-red-500/50'
-                    : stats.cpu > 60
-                      ? 'bg-amber-500 shadow-sm shadow-amber-500/50'
-                      : 'bg-blue-500 shadow-sm shadow-blue-500/50');
-        } else if (cpuGauge && cpuText && stats.cpu === null) {
-            cpuGauge.style.width = '0%';
-            cpuText.textContent = 'N/A';
-        }
+        renderGauge('cpu', stats.cpu, [
+            'bg-blue-500 shadow-sm shadow-blue-500/50',
+            'bg-amber-500 shadow-sm shadow-amber-500/50',
+            'bg-red-500 shadow-sm shadow-red-500/50',
+        ]);
+        renderGauge(
+            'ram',
+            stats.ram,
+            [
+                'bg-emerald-500 shadow-sm shadow-emerald-500/50',
+                'bg-amber-500 shadow-sm shadow-amber-500/50',
+                'bg-red-500 shadow-sm shadow-red-500/50',
+            ],
+            stats.totalRam ? ` (sur ${(stats.totalRam / 1024 ** 3).toFixed(1)} Go)` : '',
+        );
 
-        if (cpuModelEl && stats.cpuModel) {
+        const cpuModelEl = document.getElementById('cpu-model');
+        if (cpuModelEl && stats.cpuModel && cpuModelEl.textContent !== stats.cpuModel) {
             cpuModelEl.classList.remove('animate-pulse');
             cpuModelEl.textContent = stats.cpuModel;
             cpuModelEl.removeAttribute('title');
             const tooltip = document.getElementById('cpu-model-tooltip');
             if (tooltip) tooltip.textContent = stats.cpuModel;
-        }
-
-        const ramGauge = document.getElementById('ram-gauge');
-        const ramText = document.getElementById('ram-text');
-        if (ramGauge && ramText && stats.ram !== undefined && stats.ram !== null) {
-            ramText.classList.remove('animate-pulse');
-
-            const renderRamText = (val) => {
-                let text = `${val.toFixed(1)}%`;
-                if (stats.totalRam) {
-                    const gb = (stats.totalRam / 1024 ** 3).toFixed(1);
-                    text += ` (sur ${gb} Go)`;
-                }
-                ramText.textContent = text;
-            };
-
-            if (gsapAvailable) {
-                gsap.to(this.currentStats, {
-                    ram: stats.ram,
-                    duration: 0.8,
-                    ease: 'power2.out',
-                    onUpdate: () => renderRamText(this.currentStats.ram),
-                });
-                gsap.to(ramGauge, {
-                    width: `${stats.ram}%`,
-                    duration: 0.8,
-                    ease: 'power2.out',
-                });
-            } else {
-                ramGauge.style.width = `${stats.ram}%`;
-                renderRamText(stats.ram);
-            }
-
-            ramGauge.className =
-                'h-2.5 rounded-full ' +
-                (stats.ram > 85
-                    ? 'bg-red-500 shadow-sm shadow-red-500/50'
-                    : stats.ram > 60
-                      ? 'bg-amber-500 shadow-sm shadow-amber-500/50'
-                      : 'bg-emerald-500 shadow-sm shadow-emerald-500/50');
-        } else if (ramGauge && ramText && stats.ram === null) {
-            ramGauge.style.width = '0%';
-            ramText.textContent = 'N/A';
         }
     }
 

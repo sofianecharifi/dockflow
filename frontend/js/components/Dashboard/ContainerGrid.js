@@ -52,221 +52,153 @@ export class ContainerGrid {
 
         this.grid.replaceChildren();
 
-        this.allContainers.forEach((container) => {
-            const cardElement = createContainerCard(container);
-            this.grid.appendChild(cardElement);
+        this.allContainers.forEach((container, index) => {
+            const card = createContainerCard(container);
+            // Staggered entrance. The class is removed afterwards: a finished animation
+            // would otherwise keep overriding the hover transform.
+            card.classList.add('animate-card-in');
+            card.style.animationDelay = `${Math.min(index, 10) * 50}ms`;
+            card.addEventListener(
+                'animationend',
+                () => {
+                    card.classList.remove('animate-card-in');
+                    card.style.animationDelay = '';
+                },
+                { once: true },
+            );
+            // Stats pushed before this render (socket faster than the REST call) are not lost.
+            const stats = this.latestStats?.get(container.id);
+            if (stats) this.fillStats(card, stats);
+            this.grid.appendChild(card);
         });
 
         this.applyFilters(true);
-
-        // Animation de chargement initial via GSAP au lieu du CSS Tailwind
-        if (typeof gsap !== 'undefined') {
-            const visibleCards = Array.from(this.grid.children).filter(
-                (el) => !el.classList.contains('hidden'),
-            );
-            if (visibleCards.length > 0) {
-                // Supprimer les transitions CSS temporairement pour éviter le conflit GSAP/Tailwind
-                for (const el of visibleCards) {
-                    el.classList.remove('transition-all', 'duration-300');
-                }
-
-                gsap.fromTo(
-                    visibleCards,
-                    { opacity: 0, y: 30 },
-                    {
-                        opacity: 1,
-                        y: 0,
-                        duration: 0.5,
-                        stagger: 0.08,
-                        ease: 'power2.out',
-                        onComplete: function () {
-                            // Restaurer les transitions pour le survol (hover)
-                            for (const el of this.targets()) {
-                                el.classList.add('transition-all', 'duration-300');
-                            }
-                        },
-                    },
-                );
-            }
-        }
     }
 
     applyFilters(skipAnimation = false) {
         if (!this.grid) return;
-
-        let visibleCount = 0;
-        const cards = Array.from(this.grid.querySelectorAll('[data-container-id]'));
-        let emptyStateCard = this.grid.querySelector('#empty-state-card');
-
-        const flipAvailable =
-            typeof Flip !== 'undefined' && typeof gsap !== 'undefined' && !skipAnimation;
-        let state;
-
-        const allItems = [...cards];
-        if (emptyStateCard) allItems.push(emptyStateCard);
-
-        if (flipAvailable) {
-            const visibleElements = allItems.filter((el) => !el.classList.contains('hidden'));
-            state = Flip.getState(visibleElements);
-        }
-
-        cards.forEach((card) => {
-            const containerId = card.dataset.containerId;
-            const container = this.allContainers.find((c) => c.id === containerId);
-            if (!container) return;
-
-            const matchesSearch = (container.name || '')
-                .toLowerCase()
-                .includes(this.currentSearchTerm.toLowerCase());
-            const isRunning = container.state === 'running';
-            const matchesFilter =
-                this.currentFilter === 'all' ||
-                (this.currentFilter === 'running' && isRunning) ||
-                (this.currentFilter === 'stopped' && !isRunning);
-
-            if (matchesSearch && matchesFilter) {
-                card.classList.remove('hidden');
-                visibleCount++;
-            } else {
-                card.classList.add('hidden');
-            }
-        });
-
-        if (visibleCount === 0) {
-            const message =
-                this.allContainers.length === 0
-                    ? 'Aucune application détectée'
-                    : 'Aucune application ne correspond à vos critères';
-            if (!emptyStateCard) {
-                emptyStateCard = createEmptyStateCard(message);
-                emptyStateCard.id = 'empty-state-card';
-                this.grid.appendChild(emptyStateCard);
-                allItems.push(emptyStateCard); // add to allItems so Flip knows about it
-            } else {
-                const p = emptyStateCard.querySelector('p');
-                if (p) p.textContent = message;
-                emptyStateCard.classList.remove('hidden');
-            }
+        // Cards move to their new places with a native view transition where available
+        // (each card has its own view-transition-name); elsewhere they simply jump.
+        const animate =
+            !skipAnimation &&
+            document.startViewTransition &&
+            !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+        if (animate) {
+            document.startViewTransition(() => this.updateVisibility());
         } else {
-            if (emptyStateCard) {
-                emptyStateCard.classList.add('hidden');
-            }
-        }
-
-        if (flipAvailable && state) {
-            // Targets: elements that are NOW visible OR were visible in state (so Flip can animate leaving ones)
-            const targets = allItems.filter(
-                (el) => !el.classList.contains('hidden') || state.targets.includes(el),
-            );
-
-            // Supprimer temporairement les transitions CSS pour éviter les conflits avec GSAP
-            for (const el of targets) {
-                el.classList.remove('transition-all', 'duration-300');
-            }
-
-            Flip.from(state, {
-                targets: targets,
-                duration: 0.4,
-                ease: 'power2.out',
-                absoluteOnLeave: true, // Prevents grid collapse
-                onEnter: (elements) =>
-                    gsap.fromTo(
-                        elements,
-                        { opacity: 0, scale: 0.95 },
-                        { opacity: 1, scale: 1, duration: 0.4 },
-                    ),
-                onLeave: (elements) =>
-                    gsap.to(elements, { opacity: 0, scale: 0.95, duration: 0.4 }),
-                onComplete: () => {
-                    // Restaurer les transitions pour le survol (hover) une fois l'animation GSAP terminée
-                    for (const el of targets) {
-                        el.classList.add('transition-all', 'duration-300');
-                    }
-                },
-            });
+            this.updateVisibility();
         }
     }
 
+    updateVisibility() {
+        let visibleCount = 0;
+        const search = this.currentSearchTerm.toLowerCase();
+
+        for (const card of this.grid.querySelectorAll('[data-container-id]')) {
+            const container = this.allContainers.find((c) => c.id === card.dataset.containerId);
+            if (!container) continue;
+
+            const isRunning = container.state === 'running';
+            const visible =
+                (container.name || '').toLowerCase().includes(search) &&
+                (this.currentFilter === 'all' ||
+                    (this.currentFilter === 'running' && isRunning) ||
+                    (this.currentFilter === 'stopped' && !isRunning));
+            card.classList.toggle('hidden', !visible);
+            if (visible) visibleCount++;
+        }
+
+        let emptyStateCard = this.grid.querySelector('#empty-state-card');
+        if (visibleCount > 0) {
+            emptyStateCard?.classList.add('hidden');
+            return;
+        }
+        const message =
+            this.allContainers.length === 0
+                ? 'Aucune application détectée'
+                : 'Aucune application ne correspond à vos critères';
+        if (!emptyStateCard) {
+            emptyStateCard = createEmptyStateCard(message);
+            emptyStateCard.id = 'empty-state-card';
+            this.grid.appendChild(emptyStateCard);
+        } else {
+            const p = emptyStateCard.querySelector('p');
+            if (p) p.textContent = message;
+            emptyStateCard.classList.remove('hidden');
+        }
+    }
+
+    /** Applies a stats push: new or removed containers re-render the grid, others update. */
     updateInPlace(containers) {
         if (!this.grid) return;
+        this.latestStats = new Map(containers.map((c) => [c.id, c]));
+
+        const ids = (list) =>
+            list
+                .map((c) => c.id)
+                .sort()
+                .join(',');
+        if (ids(this.allContainers) !== ids(containers)) {
+            // The push carries everything a card needs: no extra request.
+            this.allContainers = containers;
+            this.renderGrid();
+            return;
+        }
 
         let stateChanged = false;
-
-        containers.forEach((container) => {
+        for (const container of containers) {
             const index = this.allContainers.findIndex((c) => c.id === container.id);
-            if (index !== -1) {
-                if (this.allContainers[index].state !== container.state) {
-                    stateChanged = true;
-                }
-                this.allContainers[index] = { ...this.allContainers[index], ...container };
+            if (this.allContainers[index].state !== container.state) stateChanged = true;
+            this.allContainers[index] = { ...this.allContainers[index], ...container };
+
+            let card = this.grid.querySelector(`[data-container-id="${container.id}"]`);
+            if (!card) continue;
+            if (card.dataset.currentState !== container.state) {
+                const newCard = createContainerCard(container);
+                card.replaceWith(newCard);
+                card = newCard;
             }
+            this.fillStats(card, container);
+        }
+        if (stateChanged) this.applyFilters();
+    }
 
-            const card = this.grid.querySelector(`[data-container-id="${container.id}"]`);
-            const isRunning = container.state === 'running';
+    fillStats(card, container) {
+        const isRunning = container.state === 'running';
+        const ramEl = card.querySelector(`[data-stat-ram="${container.id}"]`);
+        if (ramEl) {
+            ramEl.classList.remove('animate-pulse');
+            ramEl.textContent = isRunning ? this.formatBytes(container.ramUsage) : '0 B';
+        }
 
-            if (card) {
-                const currentState = card.dataset.currentState;
-                if (currentState && currentState !== container.state) {
-                    const newCard = createContainerCard(container);
-                    card.replaceWith(newCard);
-                    return;
-                }
+        const diskEl = card.querySelector(`[data-stat-disk="${container.id}"]`);
+        if (diskEl) {
+            diskEl.classList.remove('animate-pulse');
+            diskEl.textContent = this.formatBytes(container.sizeRw);
+        }
 
-                const ramEl = card.querySelector(`[data-stat-ram="${container.id}"]`);
-                if (ramEl) {
-                    ramEl.classList.remove('animate-pulse');
-                    ramEl.textContent = isRunning ? this.formatBytes(container.ramUsage) : '0 B';
-                }
+        const statusEl = card.querySelector(`[data-stat-status="${container.id}"]`);
+        if (statusEl) {
+            statusEl.textContent = container.status || (isRunning ? 'En ligne' : 'Stoppé');
+            statusEl.className = `text-sm font-medium ${isRunning ? 'text-emerald-400' : 'text-red-400'}`;
+        }
 
-                const diskEl = card.querySelector(`[data-stat-disk="${container.id}"]`);
-                if (diskEl) {
-                    diskEl.classList.remove('animate-pulse');
-                    diskEl.textContent = this.formatBytes(container.sizeRw);
-                }
+        const badgeDot = card.querySelector('.relative.inline-flex.rounded-full.h-3.w-3');
+        const badgePing = card.querySelector('.animate-ping');
 
-                const statusEl = card.querySelector(`[data-stat-status="${container.id}"]`);
-                if (statusEl) {
-                    statusEl.textContent = container.status || (isRunning ? 'En ligne' : 'Stoppé');
-                    statusEl.className = `text-sm font-medium ${isRunning ? 'text-emerald-400' : 'text-red-400'}`;
-                }
-
-                const badgeDot = card.querySelector('.relative.inline-flex.rounded-full.h-3.w-3');
-                const badgePing = card.querySelector('.animate-ping');
-
-                if (isRunning) {
-                    if (badgeDot)
-                        badgeDot.className =
-                            'relative inline-flex rounded-full h-3 w-3 bg-emerald-500';
-                    if (!badgePing && badgeDot) {
-                        const newPing = document.createElement('span');
-                        newPing.className =
-                            'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
-                        badgeDot.parentElement.insertBefore(newPing, badgeDot);
-                    }
-                } else {
-                    if (badgeDot)
-                        badgeDot.className = 'relative inline-flex rounded-full h-3 w-3 bg-red-500';
-                    if (badgePing) badgePing.remove();
-                }
+        if (isRunning) {
+            if (badgeDot)
+                badgeDot.className = 'relative inline-flex rounded-full h-3 w-3 bg-emerald-500';
+            if (!badgePing && badgeDot) {
+                const newPing = document.createElement('span');
+                newPing.className =
+                    'animate-ping absolute inline-flex h-full w-full rounded-full bg-emerald-400 opacity-75';
+                badgeDot.parentElement.insertBefore(newPing, badgeDot);
             }
-        });
-
-        if (this.allContainers.length !== containers.length) {
-            this.fetchAndRender();
         } else {
-            const currentIds = this.allContainers
-                .map((c) => c.id)
-                .sort()
-                .join(',');
-            const newIds = containers
-                .map((c) => c.id)
-                .sort()
-                .join(',');
-            if (currentIds !== newIds) {
-                this.fetchAndRender();
-            } else if (stateChanged) {
-                this.applyFilters();
-            }
+            if (badgeDot)
+                badgeDot.className = 'relative inline-flex rounded-full h-3 w-3 bg-red-500';
+            if (badgePing) badgePing.remove();
         }
     }
 
