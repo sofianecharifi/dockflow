@@ -4,6 +4,7 @@ import { ContainerGrid } from '../components/Dashboard/ContainerGrid.js';
 import { ContainerPanel } from '../components/Dashboard/ContainerPanel.js';
 import { DashboardSocket } from '../components/Dashboard/DashboardSocket.js';
 import { HostPanel } from '../components/Dashboard/HostPanel.js';
+import { initShortcuts } from '../components/Dashboard/KeyboardShortcuts.js';
 import { LogsView } from '../components/Dashboard/LogsView.js';
 import { TerminalDialog } from '../components/Dashboard/TerminalDialog.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
@@ -59,7 +60,8 @@ async function start() {
         isBusy: () => terminal.isOpen || document.getElementById('logs-modal')?.open,
         onUser: applyUser,
     });
-    new ContainerActions({ grid, getSocket, logsView, terminal, panel });
+    const actions = new ContainerActions({ grid, getSocket, logsView, terminal, panel });
+    initShortcuts({ grid, actions });
 
     try {
         socket.connect();

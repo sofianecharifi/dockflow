@@ -106,3 +106,27 @@ export function isFailing({ state, status = '' }) {
     if (state === 'running') return status.endsWith('(unhealthy)');
     return state === 'restarting' || describeStatus(state, status).tone === 'fail';
 }
+
+/**
+ * The selected containers a bulk action applies to, as the row buttons offer it: start the
+ * stopped ones, stop or restart the running ones.
+ */
+export function bulkTargets(containers, selectedIds, action) {
+    return containers.filter(
+        (c) => selectedIds.has(c.id) && (c.state === 'running') === (action !== 'start'),
+    );
+}
+
+const BULK_DONE = { start: 'démarré', stop: 'arrêté', restart: 'redémarré' };
+
+/** "3 conteneurs redémarrés.", then each failure: "Échec pour « web » : <reason>." */
+export function bulkSummary(action, succeeded, failures) {
+    const s = succeeded > 1 ? 's' : '';
+    const done = succeeded ? `${succeeded} conteneur${s} ${BULK_DONE[action]}${s}.` : '';
+    const failed = failures.length
+        ? `Échec pour ${failures
+              .map(({ name, message }) => `« ${name} » : ${message.replace(/\.$/, '')}`)
+              .join(' ; ')}.`
+        : '';
+    return [done, failed].filter(Boolean).join(' ');
+}

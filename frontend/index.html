@@ -105,6 +105,7 @@
                 <input type="search" id="container-search-input" class="input h-8 min-w-[12rem] flex-1 sm:w-56 sm:flex-none"
                     placeholder="Nom, image ou projet" aria-label="Filtrer par nom, image ou projet"
                     aria-keyshortcuts="/" autocomplete="off">
+                <button type="button" id="select-mode-btn" class="btn btn-secondary btn-sm h-8 md:hidden" aria-pressed="false" data-admin>Sélectionner</button>
                 <select id="container-sort" class="input h-8 w-auto py-0" aria-label="Trier par">
                     <option value="state">Actifs d’abord</option>
                     <option value="name">Nom</option>
@@ -168,6 +169,17 @@
                     <span class="ct-actions"></span>
                 </li>
             </ul>
+        </div>
+
+        <!-- Actions on the ticked containers; it sticks to the bottom of the screen while the list scrolls. -->
+        <div id="bulk-bar" class="bulk-bar" role="region" aria-label="Actions sur la sélection" data-admin hidden>
+            <p class="num flex-1 text-sm font-medium md:flex-none" data-bulk-count aria-live="polite"></p>
+            <button type="button" class="btn btn-ghost btn-sm md:order-last md:ml-auto" data-bulk-clear>Tout désélectionner</button>
+            <div class="grid w-full grid-cols-3 gap-2 md:flex md:w-auto">
+                <button type="button" class="btn btn-secondary btn-sm" data-bulk="start">Démarrer</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bulk="stop">Arrêter</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bulk="restart">Redémarrer</button>
+            </div>
         </div>
     </main>
 
@@ -276,6 +288,29 @@
             <div class="mt-6 flex justify-end gap-2">
                 <button id="confirmation-cancel-btn" value="cancel" class="btn btn-secondary">Annuler</button>
                 <button id="confirmation-confirm-btn" value="confirm" class="btn btn-primary">Confirmer</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="shortcuts-dialog" class="dialog" aria-labelledby="shortcuts-title">
+        <form method="dialog" class="p-5">
+            <div class="flex items-center justify-between gap-3">
+                <h2 id="shortcuts-title" class="text-base font-semibold">Raccourcis clavier</h2>
+                <kbd>Échap</kbd>
+            </div>
+            <dl class="shortcut-list mt-4 text-sm">
+                <dt><kbd>j</kbd> <kbd>↓</kbd></dt><dd>Conteneur suivant</dd>
+                <dt><kbd>k</kbd> <kbd>↑</kbd></dt><dd>Conteneur précédent</dd>
+                <dt><kbd>Entrée</kbd></dt><dd>Ouvrir le conteneur</dd>
+                <dt><kbd>l</kbd></dt><dd>Voir ses logs</dd>
+                <dt data-admin><kbd>r</kbd></dt><dd data-admin>Le redémarrer</dd>
+                <dt data-admin><kbd>x</kbd></dt><dd data-admin>Le sélectionner</dd>
+                <dt><kbd>/</kbd></dt><dd>Rechercher dans la liste</dd>
+                <dt><kbd data-shortcut-label>Ctrl K</kbd></dt><dd>Aller à un conteneur ou une page</dd>
+                <dt><kbd>?</kbd></dt><dd>Afficher cette aide</dd>
+            </dl>
+            <div class="mt-6 flex justify-end">
+                <button class="btn btn-secondary">Fermer</button>
             </div>
         </form>
     </dialog>
