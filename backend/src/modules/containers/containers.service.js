@@ -51,16 +51,30 @@ const LIST_MAX_AGE_MS = 10_000;
 const SIZE_MAX_AGE_MS = 60_000;
 let listCache = { refreshedAt: 0, containers: [] };
 let sizeCache = { refreshedAt: 0, byId: new Map() };
+// Bumped by every invalidation. A Docker call that started before the latest invalidation may
+// answer with the old state (a "die" event triggers a reload, the "destroy" that follows lands
+// while it runs): its result is kept, but as already stale, so the next read asks again.
+let generation = 0;
 
 function invalidateCaches() {
+    generation++;
     listCache.refreshedAt = 0;
     sizeCache.refreshedAt = 0;
 }
 
+/** Runs `fetch` and returns when its result was read: now, or 0 if invalidated meanwhile. */
+async function fetchFresh(fetch) {
+    const startedAt = generation;
+    const value = await fetch();
+    return { value, refreshedAt: startedAt === generation ? Date.now() : 0 };
+}
+
 async function cachedList() {
     if (Date.now() - listCache.refreshedAt >= LIST_MAX_AGE_MS) {
-        const containers = await docker.request('GET', '/containers/json', { query: { all: 1 } });
-        listCache = { refreshedAt: Date.now(), containers };
+        const { value, refreshedAt } = await fetchFresh(() =>
+            docker.request('GET', '/containers/json', { query: { all: 1 } }),
+        );
+        listCache = { refreshedAt, containers: value };
     }
     return listCache.containers;
 }
