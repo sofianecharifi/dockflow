@@ -3,6 +3,7 @@ import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
+import { initPullToRefresh } from '../components/pull-refresh.js';
 import { showToast } from '../components/toast.js';
 import { formatBytes, formatDay, formatTime } from '../format.js';
 import { linePath, nearestIndex, niceBytes, niceCeil, timeTicks } from '../metrics-chart.js';
@@ -113,6 +114,7 @@ class ResourcesPage {
         });
         this.load();
         setInterval(() => this.load(), REFRESH_MS);
+        initPullToRefresh(() => this.load());
         fetchUserProfile()
             .then(setHeaderUser)
             .catch((error) => {

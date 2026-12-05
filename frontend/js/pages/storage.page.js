@@ -4,6 +4,7 @@ import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
 import { openConfirmationModal } from '../components/modal.js';
+import { initPullToRefresh } from '../components/pull-refresh.js';
 import { showToast } from '../components/toast.js';
 import { formatAge, formatBytes } from '../format.js';
 
@@ -48,6 +49,7 @@ class StoragePage {
         }
         this.load();
         this.loadUser();
+        initPullToRefresh(() => this.load());
     }
 
     async loadUser() {

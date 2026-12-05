@@ -9,6 +9,8 @@ import { LogsView } from '../components/Dashboard/LogsView.js';
 import { TerminalDialog } from '../components/Dashboard/TerminalDialog.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
+import { initPullToRefresh } from '../components/pull-refresh.js';
+import { initRowSwipe } from '../components/row-swipe.js';
 
 showHttpsWarning();
 
@@ -56,6 +58,8 @@ async function start() {
         onUser: applyUser,
     });
     new ContainerActions({ grid, getSocket, logsView, terminal, panel });
+    initRowSwipe(document.getElementById('containers-grid'));
+    initPullToRefresh(() => grid.fetchAndRender());
 
     try {
         socket.connect();
