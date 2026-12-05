@@ -21,5 +21,8 @@
   "devDependencies": {
     "@tauri-apps/cli": "^2.11.4"
   },
-  "private": true
+  "private": true,
+  "overrides": {
+    "tar": "^8.1.3"
+  }
 }
