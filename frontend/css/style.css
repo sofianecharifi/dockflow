@@ -434,9 +434,28 @@ body.absolute-dark {
         color: var(--color-fg);
     }
     .nav-link[aria-current="page"] {
-        border-bottom-color: var(--color-accent);
+        position: relative;
         color: var(--color-fg);
         font-weight: 500;
+    }
+    /* The current-page marker: added by the header script, it slides between sections. */
+    .nav-marker {
+        position: absolute;
+        pointer-events: none;
+        background: var(--color-accent);
+        view-transition-name: nav-marker;
+    }
+    .nav-link .nav-marker {
+        inset: auto 0 -1px;
+        height: 2px;
+    }
+    .tabbar .nav-marker {
+        view-transition-name: tab-marker;
+        top: -1px;
+        left: 30%;
+        right: 30%;
+        height: 2px;
+        border-radius: 0 0 2px 2px;
     }
 
     /* Plain-HTTP warning, above the header. */
@@ -792,6 +811,7 @@ body.absolute-dark {
         backdrop-filter: blur(10px);
     }
     .tabbar a {
+        position: relative;
         display: flex;
         flex-direction: column;
         align-items: center;
@@ -804,6 +824,10 @@ body.absolute-dark {
     .tabbar a svg {
         width: 1.25rem;
         height: 1.25rem;
+        transition: transform var(--duration-fast) var(--ease-out);
+    }
+    .tabbar a:active svg {
+        transform: scale(0.88);
     }
     .tabbar a[aria-current="page"] {
         color: var(--color-fg);
@@ -839,6 +863,9 @@ body.absolute-dark {
         border-radius: 0.375rem;
         text-align: left;
         cursor: pointer;
+    }
+    .palette-item {
+        transition: background-color var(--duration-fast);
     }
     .palette-item[aria-selected="true"] {
         background: var(--color-raised);
@@ -970,6 +997,43 @@ body.absolute-dark {
     }
 }
 
+/* Page change: the old page fades out quickly, the new one rises into place under the header,
+   which stays put; the current-page marker slides to its new section. */
+::view-transition-old(root) {
+    animation: fade-out 140ms ease-in both;
+}
+::view-transition-new(root) {
+    animation: page-in var(--duration-slow) var(--ease-out) both;
+}
+::view-transition-group(nav-marker),
+::view-transition-group(tab-marker) {
+    animation-duration: var(--duration-slow);
+    animation-timing-function: var(--ease-out);
+}
+
+/* The first list after the skeleton: rows settle in one after the other. */
+[data-entering] > * {
+    animation: rise-in 360ms var(--ease-out) both;
+    animation-delay: calc(var(--enter-index, 0) * 28ms);
+}
+/* A container that just started or stopped: its new state and actions fade in. */
+.ct-row[data-changed] :is([data-stat-status], .ct-actions, .ct-ports) {
+    animation: fade-in var(--duration-base) var(--ease-out);
+}
+/* The panel's details replace the skeleton block by block. */
+#panel-body > section {
+    animation: rise-in 280ms var(--ease-out) both;
+}
+#panel-body > section:nth-child(2) {
+    animation-delay: 40ms;
+}
+#panel-body > section:nth-child(3) {
+    animation-delay: 80ms;
+}
+#panel-body > section:nth-child(4) {
+    animation-delay: 120ms;
+}
+
 /* The dashboard's first load, once per session: figures count up (JS), history lines draw from
    the left and running containers light up from the top, like a rack powering on. */
 .boot .spark {
@@ -981,6 +1045,28 @@ body.absolute-dark {
     animation-delay: calc(250ms + var(--boot-index, 0) * 45ms);
 }
 
+@keyframes fade-in {
+    from {
+        opacity: 0;
+    }
+}
+@keyframes fade-out {
+    to {
+        opacity: 0;
+    }
+}
+@keyframes rise-in {
+    from {
+        opacity: 0;
+        transform: translateY(6px);
+    }
+}
+@keyframes page-in {
+    from {
+        opacity: 0;
+        transform: translateY(8px);
+    }
+}
 @keyframes pop-in {
     from {
         opacity: 0;

@@ -7,6 +7,18 @@ const LIVE_LENGTH = 60;
 const DAY_REFRESH_MS = 60_000;
 const HIGH_USAGE = 85;
 const METRICS = ['cpu', 'ram', 'disk'];
+const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+/** One live step: the lines glide left by one sample over the 2 s until the next push. */
+function glide(svg, step) {
+    if (!svg || reducedMotion()) return;
+    for (const path of svg.querySelectorAll('path')) {
+        path.animate([{ transform: `translateX(${step}px)` }, { transform: 'none' }], {
+            duration: 2000,
+            easing: 'linear',
+        });
+    }
+}
 
 function draw(svg, points, maxGap) {
     if (!svg) return;
@@ -26,6 +38,9 @@ export class HostPanel {
         this.dayTimer = null;
         // Set by the dashboard on its first load of the session: the first figures count up.
         this.countUp = false;
+        // Last figure shown per metric, so the next one slides from it.
+        this.shown = {};
+        this.tweens = {};
 
         const group = document.getElementById('history-range');
         group?.addEventListener('click', (event) => {
@@ -85,14 +100,16 @@ export class HostPanel {
         }
     }
 
-    drawLive() {
+    drawLive(animate = false) {
         for (const metric of METRICS) {
             const series = this.live[metric];
             const offset = LIVE_LENGTH - series.length;
+            const svg = document.getElementById(`${metric}-spark`);
             draw(
-                document.getElementById(`${metric}-spark`),
+                svg,
                 series.map((v, i) => [(offset + i) / (LIVE_LENGTH - 1), v]),
             );
+            if (animate && series.length > 1) glide(svg, 120 / (LIVE_LENGTH - 1));
         }
     }
 
@@ -116,9 +133,19 @@ export class HostPanel {
             ['disk', stats.disk, stats.usedDisk, formatBytes],
         ];
         for (const [metric, percent, value, format] of figures) {
-            if (percent === null || percent === undefined) this.setText(metric, unavailable);
-            else if (this.countUp) this.animateText(metric, value, format);
-            else this.setText(metric, format(value));
+            if (percent === null || percent === undefined) {
+                this.setText(metric, unavailable);
+                delete this.shown[metric];
+            } else {
+                // From zero on the session's first load, otherwise from the figure on screen.
+                const from = this.countUp ? 0 : this.shown[metric];
+                this.shown[metric] = value;
+                if (from === undefined || from === value || reducedMotion()) {
+                    this.setText(metric, format(value));
+                } else {
+                    this.animateText(metric, from, value, format, this.countUp ? 700 : 450);
+                }
+            }
         }
         this.countUp = false;
         this.setTotal('ram', stats.totalRam);
@@ -131,7 +158,7 @@ export class HostPanel {
             series.push(value);
             if (series.length > LIVE_LENGTH) series.shift();
         }
-        if (this.range === 'live') this.drawLive();
+        if (this.range === 'live') this.drawLive(true);
     }
 
     /** Fills the live charts with the server's recent samples, so they do not start empty. */
@@ -145,14 +172,16 @@ export class HostPanel {
         if (this.range === 'live') this.drawLive();
     }
 
-    /** Counts a figure up from zero (about 0.7 s, easing out). */
-    animateText(metric, target, format) {
+    /** Slides a figure from one value to the next, easing out; a newer push takes over. */
+    animateText(metric, from, to, format, duration) {
         const start = performance.now();
-        const duration = 700;
+        const token = Symbol(metric);
+        this.tweens[metric] = token;
         const step = (now) => {
+            if (this.tweens[metric] !== token) return;
             const t = Math.min(1, (now - start) / duration);
             const eased = 1 - (1 - t) ** 3;
-            this.setText(metric, format(target * eased));
+            this.setText(metric, format(from + (to - from) * eased));
             if (t < 1) requestAnimationFrame(step);
         };
         requestAnimationFrame(step);

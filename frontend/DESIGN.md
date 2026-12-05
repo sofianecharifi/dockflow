@@ -55,9 +55,15 @@ Motion answers an action and shows what changed:
 - the selected segment of a switch slides to its new place;
 - a container being started or stopped pulses its state dot instead of greying the row;
 - rows that leave the list collapse; filtered rows move with a view transition;
-- moving between pages cross-fades the content under a header that stays put.
+- moving between pages: the old page fades out, the new one rises into place under a header that
+  stays put, and the current-section marker slides to its new place;
+- the first list after the skeleton settles in row by row; the panel's details replace their
+  skeleton block by block; a container that changed state fades in its new actions.
 
-Live data (stats every 2 s) never animates: numbers just change.
+Live host figures slide from one value to the next (450 ms), and the live history lines glide
+left by one sample over the 2 s between pushes, so the band moves continuously instead of
+jumping. Per-container figures in the list just change: dozens of rows moving every 2 s would be
+noise.
 
 One orchestrated moment, once per session: when the dashboard first loads, the host figures
 count up, the history lines draw from left to right, and the state dots of running containers

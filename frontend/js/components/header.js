@@ -19,6 +19,15 @@ async function logout() {
 export function initHeader() {
     initPalette();
     initSegmented();
+    // The current-page marker slides to the new section on page change (view transition).
+    for (const link of document.querySelectorAll(
+        '.nav-link[aria-current], .tabbar a[aria-current]',
+    )) {
+        const marker = document.createElement('span');
+        marker.className = 'nav-marker';
+        marker.setAttribute('aria-hidden', 'true');
+        link.append(marker);
+    }
     const button = document.getElementById('user-menu-btn');
     button?.addEventListener('click', () =>
         toggleMenu(button, [
