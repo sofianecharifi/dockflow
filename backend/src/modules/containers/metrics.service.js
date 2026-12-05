@@ -68,10 +68,21 @@ async function sample(counters) {
 /** Starts sampling; returns a function that stops it. */
 function startContainerMetrics() {
     const counters = new Map();
-    const tick = () =>
-        sample(counters).catch((err) => console.error('Container metrics failed:', err.message));
-    const timer = setInterval(tick, SAMPLE_INTERVAL_MS).unref();
-    return () => clearInterval(timer);
+    let timer;
+    // Chained, not setInterval: a slow Docker must not start a second sample over the first.
+    const schedule = () => {
+        timer = setTimeout(async () => {
+            await sample(counters).catch((err) =>
+                console.error('Container metrics failed:', err.message),
+            );
+            if (timer) schedule();
+        }, SAMPLE_INTERVAL_MS).unref();
+    };
+    schedule();
+    return () => {
+        clearTimeout(timer);
+        timer = null;
+    };
 }
 
 /**
@@ -85,9 +96,10 @@ function getContainerHistory(range) {
     const rows = db
         .prepare(
             `SELECT name, ts - ts % ? AS t, AVG(cpu) AS cpu, AVG(ram) AS ram, MAX(disk) AS disk
-             FROM container_metrics WHERE ts >= ? GROUP BY name, t ORDER BY t`,
+             FROM container_metrics WHERE ts >= ? GROUP BY name, t HAVING t >= ? ORDER BY t`,
         )
-        .all(bucket, since);
+        // The bucket holding `since` starts before it: left out, or it would draw off the chart.
+        .all(bucket, since, since);
     const ts = [...new Set(rows.map((r) => r.t))].sort((a, b) => a - b);
     const index = new Map(ts.map((t, i) => [t, i]));
     const byName = new Map();

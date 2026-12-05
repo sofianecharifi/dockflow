@@ -1,5 +1,7 @@
 const activity = require('../activity/activity.service');
+const { HttpError } = require('../../lib/http-error');
 const containers = require('./containers.service');
+const { RANGES, getContainerHistory } = require('./metrics.service');
 
 async function list(req, res) {
     res.set('Cache-Control', 'no-store');
@@ -9,6 +11,15 @@ async function list(req, res) {
 async function details(req, res) {
     res.set('Cache-Control', 'no-store');
     res.json(await containers.details(req.params.id));
+}
+
+function history(req, res) {
+    const range = req.query.range ?? '24h';
+    if (!Object.hasOwn(RANGES, range)) {
+        throw new HttpError(400, 'Période invalide : 1h, 24h ou 7d.');
+    }
+    res.set('Cache-Control', 'no-store');
+    res.json(getContainerHistory(range));
 }
 
 function action(name, run, message) {
@@ -28,6 +39,7 @@ async function downloadLogs(req, res) {
 module.exports = {
     list,
     details,
+    history,
     start: action('start', containers.start, 'Conteneur démarré.'),
     stop: action('stop', containers.stop, 'Conteneur arrêté.'),
     restart: action('restart', containers.restart, 'Conteneur redémarré.'),

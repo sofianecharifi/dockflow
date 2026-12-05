@@ -3,6 +3,7 @@ import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
+import { showToast } from '../components/toast.js';
 import { formatBytes, formatDay, formatTime } from '../format.js';
 import { linePath, nearestIndex, niceBytes, niceCeil, timeTicks } from '../metrics-chart.js';
 
@@ -99,7 +100,17 @@ class ResourcesPage {
             const chip = event.target.closest('button[data-name]');
             if (chip) this.toggle(chip.dataset.name);
         });
-        new ResizeObserver(() => this.renderCharts()).observe(this.charts);
+        // Height changes (the charts themselves) must not rebuild the charts.
+        let lastWidth = 0;
+        new ResizeObserver(() => {
+            if (this.charts.clientWidth === lastWidth) return;
+            lastWidth = this.charts.clientWidth;
+            this.renderCharts();
+        }).observe(this.charts);
+        // On touch there is no pointerleave: a tap outside the charts closes the tooltip.
+        document.addEventListener('pointerdown', (event) => {
+            if (!event.target.closest('.chart-plot')) this.hideHover();
+        });
         this.load();
         setInterval(() => this.load(), REFRESH_MS);
         fetchUserProfile()
@@ -133,6 +144,11 @@ class ResourcesPage {
         try {
             this.data = await apiJson(`/api/containers/history?range=${this.range}`);
         } catch (error) {
+            // A failed background refresh keeps the charts already shown.
+            if (this.data) {
+                showToast(`L’historique n’a pas pu être actualisé : ${error.message}`, 'error');
+                return;
+            }
             this.charts.removeAttribute('aria-busy');
             this.charts.replaceChildren(
                 element(
@@ -148,11 +164,14 @@ class ResourcesPage {
         this.render();
     }
 
-    /** First load: the containers of the link, or the heaviest in memory. */
+    /**
+     * Once, at the first load with data: the containers of the link, or the heaviest in memory.
+     * Later the selection is the user's, kept even for containers missing from a range.
+     */
     pickDefaults() {
+        if (this.initialized || !this.data.series.length) return;
+        this.initialized = true;
         const names = new Set(this.data.series.map((s) => s.name));
-        for (const name of this.selected.keys()) if (!names.has(name)) this.selected.delete(name);
-        if (this.selected.size || !this.data.series.length) return;
         const wanted = this.requested?.filter((name) => names.has(name));
         const initial = wanted?.length
             ? wanted
@@ -193,8 +212,10 @@ class ResourcesPage {
         document.getElementById('picker-count').textContent = this.data.series.length
             ? `(${this.selected.size} sur ${MAX_SERIES} au plus)`
             : '';
+        // Selected containers with no sample in this range stay listed, so they can be removed.
+        const names = new Set([...this.data.series.map((s) => s.name), ...this.selected.keys()]);
         this.picker.replaceChildren(
-            ...this.data.series.map(({ name }) => {
+            ...[...names].map((name) => {
                 const chip = element('button', 'chip');
                 chip.type = 'button';
                 chip.dataset.name = name;
@@ -215,14 +236,15 @@ class ResourcesPage {
     /** The selected series, in picking order, with their colour. */
     shown() {
         const byName = new Map(this.data.series.map((s) => [s.name, s]));
-        return [...this.selected].map(([name, slot]) => ({
-            ...byName.get(name),
-            color: COLORS[slot],
-        }));
+        return [...this.selected]
+            .filter(([name]) => byName.has(name))
+            .map(([name, slot]) => ({ ...byName.get(name), color: COLORS[slot] }));
     }
 
     renderCharts() {
         if (!this.data) return;
+        // The crosshair and tooltip belong to the charts being replaced.
+        this.hideHover();
         this.charts.removeAttribute('aria-busy');
         if (!this.data.series.length) {
             this.charts.replaceChildren(
@@ -240,7 +262,9 @@ class ResourcesPage {
                 element(
                     'p',
                     'rounded-md border border-line py-10 text-center text-sm text-muted',
-                    'Choisissez au moins un conteneur à afficher.',
+                    this.selected.size
+                        ? `Aucune mesure de ces conteneurs sur ${RANGE_WORDS[this.range]}.`
+                        : 'Choisissez au moins un conteneur à afficher.',
                 ),
             );
             return;
@@ -343,6 +367,7 @@ class ResourcesPage {
                 plot.addEventListener('pointermove', point);
                 plot.addEventListener('pointerdown', point);
                 plot.addEventListener('pointerleave', () => this.hideHover());
+                plot.addEventListener('pointercancel', () => this.hideHover());
                 section.append(heading, plot);
                 return section;
             }),
