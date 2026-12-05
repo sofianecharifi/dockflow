@@ -87,6 +87,8 @@ body.absolute-dark {
 @layer base {
     html {
         -webkit-tap-highlight-color: transparent;
+        /* Same width with or without a scrollbar, so the header does not resize between pages. */
+        scrollbar-gutter: stable;
     }
     body {
         background: var(--color-ink);
@@ -1004,6 +1006,18 @@ body.absolute-dark {
 }
 ::view-transition-new(root) {
     animation: page-in var(--duration-slow) var(--ease-out) both;
+}
+/* The header and tab bar stay put: shown as the new page at once. Cross-fading their blurred,
+   see-through snapshots (or stretching them to a new width) made them flash blurry. */
+::view-transition-group(site-header),
+::view-transition-group(tabbar),
+::view-transition-new(site-header),
+::view-transition-new(tabbar) {
+    animation: none;
+}
+::view-transition-old(site-header),
+::view-transition-old(tabbar) {
+    display: none;
 }
 ::view-transition-group(nav-marker),
 ::view-transition-group(tab-marker) {
