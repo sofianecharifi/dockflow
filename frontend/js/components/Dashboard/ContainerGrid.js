@@ -1,5 +1,5 @@
 import { getContainers } from '../../api/containers.api.js';
-import { containerMatches, groupByProject } from '../../containers.js';
+import { bulkTargets, containerMatches, groupByProject } from '../../containers.js';
 import { describeStatus, formatBytes } from '../../format.js';
 import { createContainerRow, createEmptyRow, createGroupRow, setGroupCount } from '../row.js';
 
@@ -17,6 +17,10 @@ export class ContainerGrid {
         this.summary = document.getElementById('containers-summary');
         this.searchInput = document.getElementById('container-search-input');
         this.filterGroup = document.getElementById('filter-btn-group');
+        // Ids of the containers ticked for a bulk action.
+        this.selected = new Set();
+        this.bulkBar = document.getElementById('bulk-bar');
+        this.selectMode = document.getElementById('select-mode-btn');
 
         this.initEvents();
     }
@@ -27,13 +31,20 @@ export class ContainerGrid {
             this.applyFilters();
         });
 
-        // "/" jumps to the search box, as on most developer tools.
-        document.addEventListener('keydown', (event) => {
-            const typing = event.target.closest?.('input, textarea, [contenteditable], .xterm');
-            if (event.key === '/' && !typing && !document.querySelector('dialog[open]')) {
-                event.preventDefault();
-                this.searchInput?.focus();
-            }
+        this.grid?.addEventListener('change', (e) => {
+            const box = e.target.closest('input[data-select]');
+            if (box) this.setSelected(box.dataset.select, box.checked);
+        });
+        this.bulkBar
+            ?.querySelector('[data-bulk-clear]')
+            .addEventListener('click', () => this.clearSelection());
+        // On a phone, checkboxes only show in this mode, where a tap on a row ticks it.
+        this.selectMode?.addEventListener('click', () => {
+            const on = this.selectMode.getAttribute('aria-pressed') !== 'true';
+            this.selectMode.setAttribute('aria-pressed', String(on));
+            this.selectMode.textContent = on ? 'Terminer' : 'Sélectionner';
+            this.grid.toggleAttribute('data-selecting', on);
+            if (!on) this.clearSelection();
         });
 
         this.filterGroup?.addEventListener('click', (e) => {
@@ -95,7 +106,7 @@ export class ContainerGrid {
         for (const { project, containers } of groups) {
             if (showHeaders) nodes.push(createGroupRow(project, this.collapsed.has(project ?? '')));
             for (const container of containers) {
-                const row = createContainerRow(container);
+                const row = createContainerRow(container, this.selected.has(container.id));
                 // Stats pushed before this render (socket faster than the REST call) are not lost.
                 const stats = this.latestStats?.get(container.id);
                 if (stats) this.fillStats(row, stats);
@@ -122,7 +133,41 @@ export class ContainerGrid {
         // Keep the open container highlighted across re-renders.
         if (this.panel?.currentId) this.panel.markRow(this.panel.currentId);
         this.updateSummary();
+        // Containers that are gone leave the selection.
+        for (const id of this.selected) {
+            if (!this.allContainers.some((c) => c.id === id)) this.selected.delete(id);
+        }
+        this.updateSelection();
         this.applyFilters(true);
+    }
+
+    isSelecting() {
+        return this.grid.hasAttribute('data-selecting');
+    }
+
+    setSelected(id, selected) {
+        if (selected) this.selected.add(id);
+        else this.selected.delete(id);
+        const box = this.grid.querySelector(`input[data-select="${id}"]`);
+        if (box) box.checked = selected;
+        this.updateSelection();
+    }
+
+    clearSelection() {
+        for (const id of [...this.selected]) this.setSelected(id, false);
+    }
+
+    /** Shows the bulk bar while something is selected, each action enabled if it applies. */
+    updateSelection() {
+        if (!this.bulkBar) return;
+        const count = this.selected.size;
+        this.bulkBar.hidden = count === 0;
+        this.bulkBar.querySelector('[data-bulk-count]').textContent =
+            `${count} sélectionné${count > 1 ? 's' : ''}`;
+        for (const button of this.bulkBar.querySelectorAll('button[data-bulk]')) {
+            button.disabled = !bulkTargets(this.allContainers, this.selected, button.dataset.bulk)
+                .length;
+        }
     }
 
     updateSummary() {
@@ -258,7 +303,7 @@ export class ContainerGrid {
             if (!row) continue;
             if (row.dataset.currentState !== container.state) {
                 // Running and stopped rows offer different actions: rebuild the row.
-                const newRow = createContainerRow(container);
+                const newRow = createContainerRow(container, this.selected.has(container.id));
                 newRow.hidden = row.hidden;
                 newRow.dataset.changed = '';
                 row.replaceWith(newRow);
@@ -269,6 +314,7 @@ export class ContainerGrid {
         }
         if (changed) {
             this.updateSummary();
+            this.updateSelection();
             // Live data does not animate: a container stuck in a restart loop changes state
             // on almost every push, which would start a view transition every few seconds.
             this.applyFilters(true);

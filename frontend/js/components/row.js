@@ -55,10 +55,10 @@ export function createPorts(ports, { limit = Number.POSITIVE_INFINITY, compact =
 }
 
 /**
- * One container as a list row. The row opens the container's panel; its buttons keep their own
- * action. The stat cells (data-stat-*) are filled by ContainerGrid.fillStats on each stats push.
+ * One container as a list row, its checkbox ticked when `selected`. The row opens the container's
+ * panel; its buttons keep their own action. The stat cells (data-stat-*) are filled by ContainerGrid.fillStats on each stats push.
  */
-export function createContainerRow(container) {
+export function createContainerRow(container, selected = false) {
     const isRunning = container.state === 'running';
     const { text, tone } = describeStatus(container.state, container.status);
 
@@ -87,7 +87,16 @@ export function createContainerRow(container) {
     badge.hidden = container.updateAvailable !== true;
     image.append(element('span', 'truncate font-mono', container.image), badge);
     titles.append(open, image);
-    name.append(dot, titles);
+    // Selection for the bulk actions, which are all for administrators.
+    const check = element('label', 'ct-check');
+    check.dataset.admin = '';
+    const box = element('input');
+    box.type = 'checkbox';
+    box.checked = selected;
+    box.dataset.select = container.id;
+    box.setAttribute('aria-label', `Sélectionner ${container.name}`);
+    check.append(box);
+    name.append(check, dot, titles);
 
     const status = element('p', 'ct-status status truncate text-[0.8125rem] text-muted', text);
     status.dataset.tone = tone;

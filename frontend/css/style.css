@@ -664,6 +664,82 @@ body.absolute-dark {
     .ct-row[data-busy] .ct-actions {
         opacity: 0.5;
     }
+
+    /* Selection for bulk actions: always on desktop, behind "Sélectionner" on a phone, where
+       the row's own actions make room for it. */
+    .ct-check {
+        display: none;
+        flex-shrink: 0;
+        margin: -0.5rem 0 -0.5rem -0.5rem;
+        padding: 0.5rem;
+        cursor: pointer;
+    }
+    .ct-check input {
+        width: 1rem;
+        height: 1rem;
+        accent-color: var(--color-accent);
+        cursor: pointer;
+    }
+    #containers-grid[data-selecting] .ct-check {
+        display: flex;
+    }
+    #containers-grid[data-selecting] .ct-actions {
+        display: none;
+    }
+    @media (min-width: 768px) {
+        .ct-check {
+            display: flex;
+        }
+    }
+    .ct-row:has(.ct-check input:checked) {
+        background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+    }
+    .bulk-bar {
+        position: sticky;
+        /* Above the phone's tab bar. */
+        bottom: calc(4.75rem + env(safe-area-inset-bottom));
+        z-index: 30;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 0.75rem;
+        margin-top: 0.75rem;
+        padding: 0.625rem 0.75rem;
+        border: 1px solid var(--color-line-strong);
+        border-radius: 0.5rem;
+        background: var(--color-panel);
+        box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+        transition:
+            opacity var(--duration-base) var(--ease-out),
+            transform var(--duration-base) var(--ease-out);
+    }
+    .bulk-bar[hidden] {
+        display: none;
+    }
+    @starting-style {
+        .bulk-bar {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+    }
+    @media (min-width: 768px) {
+        .bulk-bar {
+            bottom: 1rem;
+        }
+    }
+    .shortcut-list {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.625rem 1rem;
+        align-items: center;
+    }
+    .shortcut-list dt {
+        display: flex;
+        gap: 0.25rem;
+    }
+    .shortcut-list dd {
+        color: var(--color-muted);
+    }
     .status[data-tone="warn"] {
         color: var(--color-warn);
     }
@@ -1163,6 +1239,16 @@ body.absolute-dark {
     animation: draw-in 900ms var(--ease-out) both;
     animation-delay: 150ms;
 }
+/* Toasts rise above the bulk bar instead of covering its buttons. */
+body:has(#bulk-bar:not([hidden])) #toast-container {
+    translate: 0 -6.5rem;
+}
+@media (min-width: 768px) {
+    body:has(#bulk-bar:not([hidden])) #toast-container {
+        translate: 0 -3.75rem;
+    }
+}
+
 .boot .ct-row .dot[data-tone="run"] {
     animation: power-on 520ms var(--ease-out) both;
     animation-delay: calc(250ms + var(--boot-index, 0) * 45ms);
