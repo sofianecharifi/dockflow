@@ -448,6 +448,8 @@
         height: 1.125rem;
         border-radius: 9999px;
         background: #fff;
+        /* Keeps the knob visible on the light theme's pale track. */
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
         transition: transform 150ms;
     }
     .switch[aria-checked="true"] {
@@ -775,7 +777,7 @@
         accent-color: var(--color-accent);
         cursor: pointer;
     }
-    #containers-grid[data-selecting] .ct-check {
+    body[data-role="admin"] #containers-grid[data-selecting] .ct-check {
         display: flex;
     }
     #containers-grid[data-selecting] .ct-actions {
@@ -1395,7 +1397,6 @@
     animation: rise-in 360ms var(--ease-out) both;
     animation-delay: calc(var(--enter-index, 0) * 28ms);
 }
-/* A container that just started or stopped: its new state and actions fade in. */
 /* Compact view, desktop only: unlayered so it wins over the rows' padding utilities. */
 @media (min-width: 768px) {
     #containers-grid[data-compact] .ct-row {
@@ -1406,6 +1407,7 @@
     }
 }
 
+/* A container that just started or stopped: its new state and actions fade in. */
 .ct-row[data-changed] :is([data-stat-status], .ct-actions, .ct-ports) {
     animation: fade-in var(--duration-base) var(--ease-out);
 }

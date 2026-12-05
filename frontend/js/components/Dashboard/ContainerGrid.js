@@ -18,6 +18,16 @@ const FILTER_KEY = 'dockflow_container_filter';
 const SORT_KEY = 'dockflow_container_sort';
 const DENSITY_KEY = 'dockflow_container_density';
 
+/** A list saved in localStorage; anything else (edited by hand, older format) reads as empty. */
+function storedList(key) {
+    try {
+        const value = JSON.parse(localStorage.getItem(key));
+        return Array.isArray(value) ? value : [];
+    } catch {
+        return [];
+    }
+}
+
 export class ContainerGrid {
     constructor() {
         this.allContainers = [];
@@ -25,8 +35,8 @@ export class ContainerGrid {
         this.currentSearchTerm = '';
         this.currentFilter = localStorage.getItem(FILTER_KEY) || 'all';
         this.currentSort = localStorage.getItem(SORT_KEY) || 'state';
-        this.collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'));
-        this.favorites = new Set(JSON.parse(localStorage.getItem(FAVORITES_KEY) || '[]'));
+        this.collapsed = new Set(storedList(COLLAPSED_KEY));
+        this.favorites = new Set(storedList(FAVORITES_KEY));
 
         this.grid = document.getElementById('containers-grid');
         this.summary = document.getElementById('containers-summary');
@@ -58,10 +68,13 @@ export class ContainerGrid {
         // On a phone, checkboxes only show in this mode, where a tap on a row ticks it.
         this.selectMode?.addEventListener('click', () => {
             const on = this.selectMode.getAttribute('aria-pressed') !== 'true';
-            this.selectMode.setAttribute('aria-pressed', String(on));
-            this.selectMode.textContent = on ? 'Terminer' : 'Sélectionner';
-            this.grid.toggleAttribute('data-selecting', on);
+            this.setSelectMode(on);
             if (!on) this.clearSelection();
+        });
+        // The mode and its button are phone-only: a rotation to a wide screen leaves it, keeping
+        // the ticked containers (the desktop shows their checkboxes anyway).
+        window.matchMedia('(min-width: 768px)').addEventListener('change', (e) => {
+            if (e.matches) this.setSelectMode(false);
         });
 
         this.filterGroup?.addEventListener('click', (e) => {
@@ -220,6 +233,13 @@ export class ContainerGrid {
         const transition = document.startViewTransition(() => this.renderGrid());
         transition.ready.catch(() => {});
         return transition.updateCallbackDone;
+    }
+
+    setSelectMode(on) {
+        if (!this.selectMode) return;
+        this.selectMode.setAttribute('aria-pressed', String(on));
+        this.selectMode.textContent = on ? 'Terminer' : 'Sélectionner';
+        this.grid.toggleAttribute('data-selecting', on);
     }
 
     isSelecting() {

@@ -180,6 +180,8 @@ class ResourcesPage {
         this.load();
         setInterval(() => this.load(), REFRESH_MS);
         initPullToRefresh(() => this.load());
+        // Back online between two refreshes: no need to wait for the next one.
+        window.addEventListener('online', () => this.load());
         fetchUserProfile()
             .then(setHeaderUser)
             .catch((error) => {
@@ -202,6 +204,8 @@ class ResourcesPage {
                 other.setAttribute('aria-pressed', String(other === button));
             }
             this.range = button.dataset.range;
+            // A zoom fitted to the old range's buckets means nothing on the new one.
+            this.setZoom(null, false);
             this.saveState();
             this.load();
         });
@@ -211,8 +215,9 @@ class ResourcesPage {
         try {
             this.data = await apiJson(`/api/containers/history?range=${this.range}`);
         } catch (error) {
-            // fetch only throws a TypeError when no answer came back: the server is out of reach.
-            if (error instanceof TypeError || !navigator.onLine) {
+            // No HTTP status: no answer came back (fetch's TypeError, or CapacitorHttp's own
+            // rejection on Android), so the server is out of reach.
+            if (!error.status || !navigator.onLine) {
                 setReachable(false);
                 // Retry sooner than the regular refresh, once at a time.
                 this.retry ??= setTimeout(() => {

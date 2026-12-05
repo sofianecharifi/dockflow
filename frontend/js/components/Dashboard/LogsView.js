@@ -220,6 +220,8 @@ export class LogsView {
         }
         if (this.query) this.collectAllMatches();
         else this.scrollToEnd();
+        // Fewer lines may now fit without scrolling, and then no scroll event clears the count.
+        if (!this.isScrolledUp()) this.setUnseen(0);
     }
 
     collectMatches(line) {

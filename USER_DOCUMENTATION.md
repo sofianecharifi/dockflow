@@ -10,7 +10,17 @@ Open DockFlow and create the administrator account (email and a password of at l
 - **Host**: CPU and RAM usage of the machine, refreshed every 2 seconds. Container changes
   (started, stopped, created, removed) show up immediately, even when made from the command line.
 - **Containers**: every container on the host with its state, image and memory use.
-  Use the filters to show only running or stopped containers.
+  - **Filters**: all, running, stopped, update available or unhealthy, combined with the search.
+  - **Sort**: running first, by name or by memory, within each Compose project.
+  - **Favourites**: the star pins a container in a "Favoris" group at the top (kept on this device).
+  - **Compact view** (desktop): smaller rows.
+- **Tab title**: `(2 ⚠)` and a red dot on the tab icon while containers are failing.
+- **Offline**: when the server cannot be reached, a banner says so and the last data stays
+  on screen, greyed out, until the connection comes back.
+- **Keyboard** (desktop): `j`/`k` move between containers, `Enter` opens one, `l` its logs,
+  `r` restarts it, `x` selects it, `/` searches, `?` lists the shortcuts.
+- **Phone**: pull down at the top of a page to refresh it; swipe a container to the left
+  for quick actions (admins).
 
 ## Container actions (admins)
 
@@ -18,6 +28,15 @@ Open DockFlow and create the administrator account (email and a password of at l
 - **Pull l'image & Recréer**: pulls the newest version of the container's image and recreates the container
   with the same settings. If anything fails, the previous container is put back.
 - **Delete**: removes a stopped container. Running containers must be stopped first.
+- **Several at once**: tick containers (on a phone, tap "Sélectionner" first) and start, stop
+  or restart them together from the bar at the bottom.
+
+## Resources
+
+CPU, memory and disk of each container over the last hour, 24 hours or 7 days, on three
+charts that share a time axis. Pick up to 8 containers to compare. Drag across a chart to
+zoom (double-click or "Réinitialiser le zoom" to go back), and export the data as CSV or the
+charts as a PNG image (not in the mobile app).
 
 ## Logs
 
@@ -35,6 +54,7 @@ a text file.
 
 - **Account**: change your name, email or password. Changing the password signs out your
   other devices.
+- **Display**: theme (system, light or dark) and, in dark, a pure black background.
 - **Users** (admins): create accounts with the `admin` or `user` role. Users can see
   everything but cannot change containers or accounts.
 

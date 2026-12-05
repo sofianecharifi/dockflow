@@ -69,7 +69,9 @@ async function start() {
 
     try {
         socket.connect();
-        await grid.fetchAndRender();
+        // The profile comes with the list: admin-only controls must not work before the role is known.
+        const [, user] = await Promise.all([grid.fetchAndRender(), fetchUserProfile()]);
+        applyUser(user);
         // index.html#container=<id or name>: sent here by the palette from another page.
         const linked = decodeURIComponent(
             window.location.hash.match(/^#container=(.+)$/)?.[1] ?? '',
@@ -79,7 +81,6 @@ async function start() {
                 new CustomEvent('dockflow:open-container', { detail: { id: linked } }),
             );
         }
-        applyUser(await fetchUserProfile());
     } catch (error) {
         console.error('Dashboard initialisation failed:', error);
         if (error.message === 'Session expirée') {

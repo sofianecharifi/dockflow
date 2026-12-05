@@ -51,8 +51,12 @@ export function initPullToRefresh(refresh) {
                 event.touches.length === 1 &&
                 window.scrollY <= 0 &&
                 !document.querySelector('dialog[open]') &&
+                // Offline, the greyed-out page is kept as it is (the banner retries).
+                !document.querySelector('main[inert]') &&
                 !insideScroller(event.target);
             const { clientX: x, clientY: y } = event.touches[0];
+            // A second finger cancels a pull under way: the indicator goes back up.
+            if (pull?.distance) show(0, false);
             pull = canPull ? { x, y, lock: null, distance: 0 } : null;
         },
         { passive: true },

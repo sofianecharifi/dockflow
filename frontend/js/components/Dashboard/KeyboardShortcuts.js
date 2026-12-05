@@ -19,7 +19,7 @@ export function initShortcuts({ grid, actions }) {
         const row = document.activeElement?.closest('.ct-row');
         const id = row?.dataset.containerId;
         const container = grid.allContainers.find((c) => c.id === id);
-        const isAdmin = document.body.dataset.role !== 'user';
+        const isAdmin = document.body.dataset.role === 'admin';
         const { key } = event;
 
         if (key === '/') {
