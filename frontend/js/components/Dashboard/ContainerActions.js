@@ -42,10 +42,10 @@ export class ContainerActions {
 
     handleClick(event) {
         const button = event.target.closest('button[data-action]');
-        // A click anywhere else on a row (not on a link) opens the container's panel.
+        // A click anywhere else on a row (not on a link or another button) opens its panel.
         if (!button) {
             const row = event.target.closest('.ct-row');
-            if (row && !event.target.closest('a')) this.openPanel(row.dataset.containerId);
+            if (row && !event.target.closest('a, button')) this.openPanel(row.dataset.containerId);
             return;
         }
         const { action, id } = button.dataset;

@@ -17,20 +17,52 @@ export function compareContainers(a, b) {
     );
 }
 
+/** Orders of the list, all keeping the containers of one group together. */
+const SORTS = {
+    state: compareContainers,
+    name: (a, b) => (a.name || '').localeCompare(b.name || ''),
+    // Stopped containers report 0, so they end up last.
+    ram: (a, b) => (b.ramUsage ?? 0) - (a.ramUsage ?? 0) || SORTS.name(a, b),
+};
+
+// Compose lowercases project names, so this key never collides with a real project.
+export const FAVORITES_GROUP = 'Favoris';
+
 /**
  * Groups containers by Compose project: [{ project, containers }], projects by name, then the
  * containers of no project (project: null) last. Without any project there is a single group.
+ * Containers whose name is in `favorites` are taken out of their project into a first group.
  */
-export function groupByProject(containers) {
+export function groupByProject(containers, { favorites = new Set(), sort = 'state' } = {}) {
     const groups = new Map();
+    const pinned = [];
     for (const container of containers) {
+        if (favorites.has(container.name)) {
+            pinned.push(container);
+            continue;
+        }
         const key = container.project ?? null;
         if (!groups.has(key)) groups.set(key, []);
         groups.get(key).push(container);
     }
-    return [...groups.entries()]
+    const compare = SORTS[sort] ?? compareContainers;
+    const result = [...groups.entries()]
         .sort(([a], [b]) => (a === null) - (b === null) || (a ?? '').localeCompare(b ?? ''))
-        .map(([project, list]) => ({ project, containers: list.sort(compareContainers) }));
+        .map(([project, list]) => ({ project, containers: list.sort(compare) }));
+    if (pinned.length)
+        result.unshift({ project: FAVORITES_GROUP, containers: pinned.sort(compare) });
+    return result;
+}
+
+/** Whether a container passes the quick filter: all, running, stopped, update or unhealthy. */
+export function matchesQuickFilter(container, filter) {
+    const isRunning = container.state === 'running';
+    if (filter === 'running') return isRunning;
+    if (filter === 'stopped') return !isRunning;
+    if (filter === 'update') return container.updateAvailable === true;
+    // Docker only reports health in the status text of the list: "Up 3 hours (unhealthy)".
+    if (filter === 'unhealthy') return isRunning && / \(unhealthy\)$/.test(container.status ?? '');
+    return true;
 }
 
 /** "8080 → 80" for a published port, "80" for one only exposed, "/udp" when not TCP. */
