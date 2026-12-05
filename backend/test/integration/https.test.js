@@ -3,11 +3,11 @@ process.env.TRUST_PROXY = 'true';
 
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { ADMIN, startServer } = require('../helpers');
+const { ADMIN, startServer, setupBody } = require('../helpers');
 
 test('HTTPS through a trusted proxy', async () => {
     const request = await startServer();
-    await request('POST', '/auth/setup', { body: ADMIN });
+    await request('POST', '/auth/setup', { body: setupBody() });
 
     const login = (proto) =>
         fetch(`${request.origin}/api/auth/login`, {

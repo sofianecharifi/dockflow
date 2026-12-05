@@ -118,6 +118,7 @@ function initWebSockets(io) {
         socket.emit('system-recent', recent());
         // One room per user, so a revoked user's connections can all be cut at once.
         socket.join(`user:${socket.data.user.id}`);
+        if (socket.data.user.sid) socket.join(`session:${socket.data.user.sid}`);
         handleLogs(socket);
         handleTerminal(socket);
         // A new dashboard gets its first numbers now, not at the next tick.
@@ -125,7 +126,12 @@ function initWebSockets(io) {
     });
     // Deleted, demoted or new password: the user's live connections (logs, terminals) end now.
     // The client reconnects with a fresh token if its session is still valid.
-    const onRevoked = (userId) => io.in(`user:${userId}`).disconnectSockets(true);
+    // A single signed-out device loses only its own connections.
+    const onRevoked = (userId, sid, keepSid) => {
+        if (sid) return io.in(`session:${sid}`).disconnectSockets(true);
+        const room = io.in(`user:${userId}`);
+        (keepSid ? room.except(`session:${keepSid}`) : room).disconnectSockets(true);
+    };
     sessionEvents.on('revoked', onRevoked);
     const stopEvents = containers.watchContainerEvents(refreshStats);
     return {

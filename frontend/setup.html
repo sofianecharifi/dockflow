@@ -23,6 +23,12 @@
 
             <form class="mt-8 space-y-5" novalidate>
                 <div>
+                    <label for="code" class="label">Code d’installation</label>
+                    <input type="text" id="code" name="code" placeholder="XXXX-XXXX" autocomplete="off" autocapitalize="characters"
+                        spellcheck="false" required class="input font-mono uppercase" />
+                    <p class="hint">Affiché dans les journaux du serveur au démarrage : <code class="font-mono">docker logs dockflow_app</code>.</p>
+                </div>
+                <div>
                     <label for="email" class="label">Adresse e-mail</label>
                     <input type="email" id="email" name="email" placeholder="nom@exemple.fr" autocomplete="email" required class="input" />
                 </div>

@@ -1,6 +1,6 @@
 const assert = require('node:assert/strict');
 const { test } = require('node:test');
-const { startServer, ADMIN } = require('../helpers');
+const { startServer, ADMIN, setupBody } = require('../helpers');
 
 test('auth flow', async (t) => {
     const request = await startServer();
@@ -24,8 +24,8 @@ test('auth flow', async (t) => {
 
     await t.test('creates a single admin even with concurrent setup requests', async () => {
         const results = await Promise.all([
-            request('POST', '/auth/setup', { body: ADMIN }),
-            request('POST', '/auth/setup', { body: ADMIN }),
+            request('POST', '/auth/setup', { body: setupBody() }),
+            request('POST', '/auth/setup', { body: setupBody() }),
         ]);
         assert.deepEqual(results.map((r) => r.status).sort(), [201, 403]);
         const status = await request('GET', '/auth/setup/status');
