@@ -1,0 +1,86 @@
+import assert from 'node:assert/strict';
+import { test } from 'node:test';
+import { activityDescription } from '../js/activity.js';
+import { containerMatches, groupByProject } from '../js/containers.js';
+import { formatAge, formatDay } from '../js/format.js';
+import { isErrorLine, lineMatches, splitLines } from '../js/logs.js';
+import { sparkPaths } from '../js/sparkline.js';
+
+const web = { name: 'shop-web-1', image: 'nginx:1.27', project: 'shop', state: 'running' };
+const db = { name: 'shop-db-1', image: 'postgres:17', project: 'shop', state: 'exited' };
+const lone = { name: 'portainer', image: 'portainer/portainer-ce', project: null, state: 'running' };
+const blog = { name: 'blog-1', image: 'ghost:5', project: 'blog', state: 'running' };
+
+test('the search matches the name, the image and the Compose project', () => {
+    assert.ok(containerMatches(web, 'WEB'));
+    assert.ok(containerMatches(db, 'postgres'));
+    assert.ok(containerMatches(db, 'shop'));
+    assert.ok(containerMatches(lone, '  '));
+    assert.ok(!containerMatches(lone, 'shop'));
+});
+
+test('containers are grouped by project, running first, loose containers last', () => {
+    const groups = groupByProject([lone, db, blog, web]);
+    assert.deepEqual(
+        groups.map((g) => [g.project, g.containers.map((c) => c.name)]),
+        [
+            ['blog', ['blog-1']],
+            ['shop', ['shop-web-1', 'shop-db-1']],
+            [null, ['portainer']],
+        ],
+    );
+});
+
+test('log chunks are split into lines, keeping an unfinished one for later', () => {
+    assert.deepEqual(splitLines('a\r\nb\nhalf'), { lines: ['a', 'b'], rest: 'half' });
+    assert.deepEqual(splitLines('done\n'), { lines: ['done'], rest: '' });
+});
+
+test('log filters: search text and errors only', () => {
+    assert.ok(isErrorLine('anything', 'stderr'));
+    assert.ok(isErrorLine('2026-12-05 ERROR db down', 'stdout'));
+    assert.ok(!isErrorLine('INFO terror movie', 'stdout'));
+    assert.ok(lineMatches('GET /api 200', 'stdout', { query: 'api' }));
+    assert.ok(!lineMatches('GET /api 200', 'stdout', { query: 'api', errorsOnly: true }));
+    assert.ok(lineMatches('Traceback (most recent call last)', 'stdout', { errorsOnly: true }));
+});
+
+test('journal entries read as a sentence, removals in red', () => {
+    assert.deepEqual(activityDescription({ action: 'container.stop', target: 'web' }), {
+        verb: 'a arrêté',
+        target: 'web',
+        tone: 'idle',
+    });
+    assert.equal(activityDescription({ action: 'volume.remove', target: 'data' }).tone, 'fail');
+    assert.equal(activityDescription({ action: 'unknown', target: '' }).verb, 'unknown');
+});
+
+test('days and ages are written for a person', () => {
+    const now = new Date(2026, 11, 5, 15).getTime();
+    assert.equal(formatDay(now - 3_600_000, now), 'Aujourd’hui');
+    assert.equal(formatDay(now - 86_400_000, now), 'Hier');
+    assert.equal(formatDay(new Date(2026, 11, 3, 9).getTime(), now), 'Jeudi 3 décembre');
+    assert.equal(formatAge(now - 2 * 86_400_000, now), 'il y a 2 jours');
+    assert.equal(formatAge(now - 90 * 86_400_000, now), 'il y a 3 mois');
+    assert.equal(formatAge(now - 800 * 86_400_000, now), 'il y a 2 ans');
+});
+
+test('sparklines break on missing samples and on gaps in time', () => {
+    const { line } = sparkPaths([
+        [0, 0],
+        [0.25, 100],
+        [0.5, null],
+        [0.75, 50],
+        [1, 50],
+    ]);
+    assert.equal(line, 'M0.0,39.0L30.0,1.0M90.0,20.0L120.0,20.0');
+    const gap = sparkPaths(
+        [
+            [0, 10],
+            [0.1, 10],
+            [0.9, 10],
+        ],
+        0.2,
+    );
+    assert.equal(gap.line.split('M').length - 1, 2);
+});

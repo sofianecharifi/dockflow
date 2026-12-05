@@ -28,16 +28,20 @@ export function createContainerRow(container) {
     row.dataset.containerId = container.id;
     row.dataset.containerName = container.name || '';
     row.dataset.currentState = container.state;
+    row.dataset.project = container.project ?? '';
 
     const name = element('div', 'ct-name flex min-w-0 items-baseline gap-3');
     const dot = element('span', 'dot');
     dot.dataset.tone = tone;
     dot.dataset.statDot = container.id;
     const titles = element('div', 'min-w-0');
-    titles.append(
-        element('p', 'truncate font-medium', container.name || 'Sans nom'),
-        element('p', 'mt-0.5 truncate font-mono text-xs text-faint', container.image),
-    );
+    const image = element('p', 'mt-0.5 flex min-w-0 items-center gap-2 text-xs text-faint');
+    const badge = element('span', 'badge', 'Mise à jour');
+    badge.title = 'Une version plus récente de cette image est publiée.';
+    badge.dataset.statUpdate = container.id;
+    badge.hidden = container.updateAvailable !== true;
+    image.append(element('span', 'truncate font-mono', container.image), badge);
+    titles.append(element('p', 'truncate font-medium', container.name || 'Sans nom'), image);
     name.append(dot, titles);
 
     const status = element('p', 'ct-status status text-sm text-muted', text);
@@ -69,6 +73,36 @@ export function createContainerRow(container) {
 
     row.append(name, status, ram, disk, actions);
     return row;
+}
+
+const CHEVRON =
+    '<svg class="chevron h-3.5 w-3.5 shrink-0 text-faint" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+
+/**
+ * The header of a Compose project: a button folding its containers away. `project` null is
+ * the group of containers started without Compose.
+ */
+export function createGroupRow(project, collapsed) {
+    const row = element('li', 'ct-group');
+    row.dataset.group = project ?? '';
+    row.style.viewTransitionName = `group-${(project ?? 'none').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
+    const button = element('button', 'flex w-full items-center gap-2.5 px-4 py-2 text-left');
+    button.type = 'button';
+    button.dataset.toggleGroup = project ?? '';
+    button.setAttribute('aria-expanded', String(!collapsed));
+    button.innerHTML = CHEVRON;
+    button.append(
+        element('span', 'truncate text-sm font-medium', project ?? 'Sans projet Compose'),
+        element('span', 'num ml-auto shrink-0 text-xs text-faint'),
+    );
+    row.append(button);
+    return row;
+}
+
+/** Writes "2 actifs sur 3" in a group header. */
+export function setGroupCount(row, running, total) {
+    row.querySelector('.num').textContent =
+        `${running} ${running > 1 ? 'actifs' : 'actif'} sur ${total}`;
 }
 
 /** The row shown when the list is empty, saying why and what to do. */

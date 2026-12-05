@@ -4,6 +4,7 @@ const { once } = require('node:events');
 const { test } = require('node:test');
 const { io } = require('socket.io-client');
 const docker = require('../../src/lib/docker');
+const updates = require('../../src/modules/containers/updates.service');
 const { startServer, setupAndLogin } = require('../helpers');
 
 const IMAGE = 'busybox:1.37';
@@ -33,6 +34,10 @@ async function createTestContainer() {
             Cmd: ['sh', '-c', 'echo hello-stdout; echo hello-stderr >&2; sleep 300'],
             // sleep ignores SIGTERM as PID 1: without this every stop would wait 10 seconds.
             StopTimeout: 1,
+            Labels: {
+                'com.docker.compose.project': `${NAME}-project`,
+                'com.docker.compose.service': 'web',
+            },
             HostConfig: { NetworkMode: NETWORKS[0] },
         },
     });
@@ -76,6 +81,8 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         const container = res.body.find((c) => c.name === NAME);
         assert.equal(container.state, 'running');
         assert.equal(container.image, IMAGE);
+        assert.equal(container.project, `${NAME}-project`);
+        assert.equal(container.service, 'web');
     });
 
     await t.test('report a 409 when starting a running container', async () => {
@@ -109,6 +116,55 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
             socket.emit('request-logs', NAME);
         });
         assert.equal(log.type, 'stdout');
+    });
+
+    await t.test('open a shell in the container over the WebSocket', async () => {
+        const socket = io(request.origin, { auth: { token }, transports: ['websocket'] });
+        t.after(() => socket.close());
+        await once(socket, 'connect');
+
+        let output = '';
+        socket.on('terminal-output', (text) => {
+            output += text;
+        });
+        socket.emit('terminal-open', { id: NAME, cols: 100, rows: 30 });
+        await once(socket, 'terminal-ready');
+        socket.emit('terminal-input', 'echo $((6 * 7)); stty size\n');
+        while (!/42/.test(output) || !/30 100/.test(output)) {
+            await once(socket, 'terminal-output');
+        }
+        socket.emit('terminal-input', 'exit\n');
+        await once(socket, 'terminal-exit');
+    });
+
+    await t.test('refuse a shell in a missing container', async () => {
+        const socket = io(request.origin, { auth: { token }, transports: ['websocket'] });
+        t.after(() => socket.close());
+        await once(socket, 'connect');
+        socket.emit('terminal-open', { id: `${NAME}-missing` });
+        const [exit] = await once(socket, 'terminal-exit');
+        assert.equal(exit.message, 'Conteneur introuvable.');
+    });
+
+    await t.test('tell whether the image is the one published on the registry', async () => {
+        const result = await updates.checkImage(IMAGE);
+        assert.equal(result.outdated, false);
+        await updates.checkAll();
+        const res = await action('GET', '');
+        assert.equal(res.body.find((c) => c.name === NAME).updateAvailable, false);
+    });
+
+    await t.test('list images and volumes with what uses them', async () => {
+        const res = await request('GET', '/storage', { token });
+        assert.equal(res.status, 200);
+        const image = res.body.images.find((i) => i.tags.includes(IMAGE));
+        assert.ok(image.containers >= 1);
+        assert.ok(res.body.disk.total > 0);
+        // An image in use cannot be removed.
+        const removal = await request('DELETE', `/storage/images/${encodeURIComponent(image.id)}`, {
+            token,
+        });
+        assert.equal(removal.status, 409);
     });
 
     await t.test('pull and recreate keeps the name, config and every network', async () => {
@@ -145,6 +201,9 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
 
     await t.test('stop, then report a 409 when stopping again', async () => {
         assert.equal((await action('POST', `/${NAME}/stop`)).status, 200);
+        const journal = await request('GET', '/activity', { token });
+        assert.equal(journal.body[0].action, 'container.stop');
+        assert.equal(journal.body[0].target, NAME);
         const res = await action('POST', `/${NAME}/stop`);
         assert.equal(res.status, 409);
         assert.equal(res.body.message, 'Le conteneur est déjà arrêté.');

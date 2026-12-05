@@ -1,7 +1,5 @@
-// Each test file runs in its own process, so every file gets a fresh in-memory database.
-process.env.DB_PATH = ':memory:';
-process.env.NODE_ENV = 'test';
-
+// The test script preloads env.js; requiring it here too covers a file run on its own.
+require('./env');
 const { once } = require('node:events');
 const { after } = require('node:test');
 const { createServer } = require('../src/server');

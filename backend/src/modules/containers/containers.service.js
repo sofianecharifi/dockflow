@@ -1,16 +1,22 @@
 const os = require('node:os');
 const docker = require('../../lib/docker');
 const { HttpError } = require('../../lib/http-error');
+const updates = require('./updates.service');
 
 const path = (id, action = 'json') => `/containers/${encodeURIComponent(id)}/${action}`;
 
 function toSummary(container) {
+    const labels = container.Labels ?? {};
     return {
         id: container.Id,
         name: container.Names[0]?.replace('/', ''),
         image: container.Image,
         state: container.State,
         status: container.Status,
+        // Set by Docker Compose: containers of one project are shown together.
+        project: labels['com.docker.compose.project'] ?? null,
+        service: labels['com.docker.compose.service'] ?? null,
+        updateAvailable: updates.updateAvailable(container),
     };
 }
 
@@ -104,6 +110,16 @@ async function listWithStats() {
     );
 }
 
+/** The container's name, for messages and the activity journal. Falls back to the id. */
+async function nameOf(id) {
+    try {
+        const { Name } = await docker.request('GET', path(id));
+        return Name.replace(/^\//, '');
+    } catch {
+        return id;
+    }
+}
+
 function start(id) {
     return withContainer(() => docker.request('POST', path(id, 'start')), {
         304: 'Le conteneur est déjà démarré.',
@@ -158,6 +174,7 @@ async function pullAndRecreate(id) {
     }
 
     await docker.pull(image);
+    await updates.markPulled(image);
 
     const name = info.Name.replace(/^\//, '');
     const shortId = info.Id.slice(0, 12);
@@ -272,6 +289,8 @@ function watchContainerEvents(onChange) {
 module.exports = {
     list,
     listWithStats,
+    nameOf,
+    invalidateCaches,
     start,
     stop,
     restart,

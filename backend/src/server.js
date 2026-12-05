@@ -2,13 +2,24 @@ const http = require('node:http');
 const { Server } = require('socket.io');
 const { createApp } = require('./app');
 const { corsOptions } = require('./config/cors');
+const { startUpdateChecks } = require('./modules/containers/updates.service');
+const { startHistory } = require('./modules/system/history.service');
 const { initWebSockets } = require('./modules/websockets/socket');
 
-/** HTTP server with the Express app and the WebSockets attached, not yet listening. */
+/**
+ * HTTP server with the Express app, the WebSockets and the background jobs (host history,
+ * image update checks) attached, not yet listening. Closing the server stops them.
+ */
 function createServer() {
     const server = http.createServer(createApp());
-    const stopWebSockets = initWebSockets(new Server(server, { cors: corsOptions }));
-    server.on('close', stopWebSockets);
+    const sockets = initWebSockets(new Server(server, { cors: corsOptions }));
+    const stopHistory = startHistory();
+    const stopUpdateChecks = startUpdateChecks(sockets.refreshStats);
+    server.on('close', () => {
+        sockets.stop();
+        stopHistory();
+        stopUpdateChecks();
+    });
     return server;
 }
 

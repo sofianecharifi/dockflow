@@ -36,6 +36,24 @@ db.exec(`
         key TEXT PRIMARY KEY,
         value TEXT NOT NULL
     );
+
+    -- The username is copied: the entry outlives a deleted account.
+    CREATE TABLE IF NOT EXISTS activity (
+        id INTEGER PRIMARY KEY AUTOINCREMENT,
+        created_at INTEGER NOT NULL,
+        user_id INTEGER,
+        username TEXT NOT NULL,
+        action TEXT NOT NULL,
+        target TEXT NOT NULL DEFAULT ''
+    );
+
+    -- One host sample a minute, kept 24 hours. ts is a Unix time in seconds.
+    CREATE TABLE IF NOT EXISTS host_metrics (
+        ts INTEGER PRIMARY KEY,
+        cpu INTEGER,
+        ram INTEGER,
+        disk INTEGER
+    );
 `);
 
 module.exports = db;

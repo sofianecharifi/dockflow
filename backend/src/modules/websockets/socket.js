@@ -2,6 +2,7 @@ const { isContainerId } = require('../../lib/validate');
 const { verifyAccessToken } = require('../auth/tokens');
 const containers = require('../containers/containers.service');
 const system = require('../system/system.service');
+const { handleTerminal } = require('./terminal');
 
 const STATS_INTERVAL_MS = 2000;
 
@@ -96,16 +97,21 @@ function handleLogs(socket) {
     socket.on('disconnect', stopLogs);
 }
 
-/** Attaches auth, logs and stats to the socket.io server. Returns a function that stops them. */
+/**
+ * Attaches auth, logs, terminals and stats to the socket.io server. Returns a function that
+ * stops them, and `refreshStats` to push fresh stats now.
+ */
 function initWebSockets(io) {
     io.use(authenticate);
     const refreshStats = startStatsBroadcast(io);
     io.on('connection', (socket) => {
         handleLogs(socket);
+        handleTerminal(socket);
         // A new dashboard gets its first numbers now, not at the next tick.
         refreshStats();
     });
-    return containers.watchContainerEvents(refreshStats);
+    const stopEvents = containers.watchContainerEvents(refreshStats);
+    return { stop: stopEvents, refreshStats };
 }
 
 module.exports = { initWebSockets };

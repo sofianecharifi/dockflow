@@ -1,4 +1,4 @@
-import { fetchWithAuth } from '../api/fetch.js';
+import { apiJson } from '../api/api.js';
 import {
     clearToken,
     deleteAccount,
@@ -12,7 +12,6 @@ import { openConfirmationModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { applyTheme } from '../theme.js';
 
-const API_BASE = localStorage.getItem('dockflow_api_url') || '';
 const ROLE_LABELS = { admin: 'Administrateur', user: 'Consultation seule' };
 const $ = (id) => document.getElementById(id);
 
@@ -25,16 +24,6 @@ function busy(button, pendingLabel, task) {
         button.disabled = false;
         button.textContent = label;
     });
-}
-
-async function apiJson(path, options = {}) {
-    const res = await fetchWithAuth(`${API_BASE}${path}`, {
-        ...options,
-        headers: options.body ? { 'Content-Type': 'application/json' } : undefined,
-    });
-    const data = await res.json().catch(() => ({}));
-    if (!res.ok) throw new Error(data.message || `HTTP ${res.status}`);
-    return data;
 }
 
 class AccountPage {
@@ -222,7 +211,7 @@ class AccountPage {
             try {
                 await apiJson(id ? `/api/users/${id}` : '/api/users', {
                     method: id ? 'PUT' : 'POST',
-                    body: JSON.stringify(body),
+                    body,
                 });
                 $('user-modal').close();
                 showToast(

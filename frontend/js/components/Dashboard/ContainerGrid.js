@@ -1,6 +1,9 @@
 import { getContainers } from '../../api/containers.api.js';
+import { containerMatches, groupByProject } from '../../containers.js';
 import { describeStatus, formatBytes } from '../../format.js';
-import { createContainerRow, createEmptyRow } from '../row.js';
+import { createContainerRow, createEmptyRow, createGroupRow, setGroupCount } from '../row.js';
+
+const COLLAPSED_KEY = 'dockflow_collapsed_projects';
 
 export class ContainerGrid {
     constructor() {
@@ -8,6 +11,7 @@ export class ContainerGrid {
         this.latestStats = null;
         this.currentSearchTerm = '';
         this.currentFilter = 'all';
+        this.collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'));
 
         this.grid = document.getElementById('containers-grid');
         this.summary = document.getElementById('containers-summary');
@@ -23,6 +27,15 @@ export class ContainerGrid {
             this.applyFilters();
         });
 
+        // "/" jumps to the search box, as on most developer tools.
+        document.addEventListener('keydown', (event) => {
+            const typing = event.target.closest?.('input, textarea, [contenteditable], .xterm');
+            if (event.key === '/' && !typing && !document.querySelector('dialog[open]')) {
+                event.preventDefault();
+                this.searchInput?.focus();
+            }
+        });
+
         this.filterGroup?.addEventListener('click', (e) => {
             const button = e.target.closest('button[data-filter]');
             if (!button) return;
@@ -30,6 +43,17 @@ export class ContainerGrid {
                 other.setAttribute('aria-pressed', String(other === button));
             }
             this.currentFilter = button.dataset.filter;
+            this.applyFilters();
+        });
+
+        this.grid?.addEventListener('click', (e) => {
+            const toggle = e.target.closest('button[data-toggle-group]');
+            if (!toggle) return;
+            const project = toggle.dataset.toggleGroup;
+            if (this.collapsed.has(project)) this.collapsed.delete(project);
+            else this.collapsed.add(project);
+            localStorage.setItem(COLLAPSED_KEY, JSON.stringify([...this.collapsed]));
+            toggle.setAttribute('aria-expanded', String(!this.collapsed.has(project)));
             this.applyFilters();
         });
     }
@@ -41,21 +65,21 @@ export class ContainerGrid {
 
     renderGrid() {
         if (!this.grid) return;
-        // Running containers first, then by name: what needs attention is at the top.
-        const sorted = [...this.allContainers].sort(
-            (a, b) =>
-                (b.state === 'running') - (a.state === 'running') ||
-                (a.name || '').localeCompare(b.name || ''),
-        );
-        this.grid.replaceChildren(
-            ...sorted.map((container) => {
+        const groups = groupByProject([...this.allContainers]);
+        // Without any Compose project, a single header would only add noise.
+        const showHeaders = groups.some((group) => group.project !== null);
+        const nodes = [];
+        for (const { project, containers } of groups) {
+            if (showHeaders) nodes.push(createGroupRow(project, this.collapsed.has(project ?? '')));
+            for (const container of containers) {
                 const row = createContainerRow(container);
                 // Stats pushed before this render (socket faster than the REST call) are not lost.
                 const stats = this.latestStats?.get(container.id);
                 if (stats) this.fillStats(row, stats);
-                return row;
-            }),
-        );
+                nodes.push(row);
+            }
+        }
+        this.grid.replaceChildren(...nodes);
         this.updateSummary();
         this.applyFilters(true);
     }
@@ -64,10 +88,14 @@ export class ContainerGrid {
         if (!this.summary) return;
         const total = this.allContainers.length;
         const running = this.allContainers.filter((c) => c.state === 'running').length;
+        const updates = this.allContainers.filter((c) => c.updateAvailable === true).length;
         this.summary.textContent =
             total === 0
                 ? 'Aucun conteneur'
-                : `${total} au total, ${running} ${running > 1 ? 'actifs' : 'actif'}`;
+                : `${total} au total, ${running} ${running > 1 ? 'actifs' : 'actif'}` +
+                  (updates
+                      ? `, ${updates} mise${updates > 1 ? 's' : ''} à jour disponible${updates > 1 ? 's' : ''}`
+                      : '');
     }
 
     applyFilters(skipAnimation = false) {
@@ -85,19 +113,41 @@ export class ContainerGrid {
         }
     }
 
+    matchesFilters(container) {
+        const isRunning = container.state === 'running';
+        return (
+            containerMatches(container, this.currentSearchTerm) &&
+            (this.currentFilter === 'all' ||
+                (this.currentFilter === 'running' && isRunning) ||
+                (this.currentFilter === 'stopped' && !isRunning))
+        );
+    }
+
     updateVisibility() {
+        const byId = new Map(this.allContainers.map((c) => [c.id, c]));
+        const groups = new Map();
         let visibleCount = 0;
-        const search = this.currentSearchTerm.trim().toLowerCase();
 
         for (const row of this.grid.querySelectorAll('[data-container-id]')) {
-            const isRunning = row.dataset.currentState === 'running';
-            const visible =
-                row.dataset.containerName.toLowerCase().includes(search) &&
-                (this.currentFilter === 'all' ||
-                    (this.currentFilter === 'running' && isRunning) ||
-                    (this.currentFilter === 'stopped' && !isRunning));
-            row.hidden = !visible;
-            if (visible) visibleCount++;
+            const container = byId.get(row.dataset.containerId);
+            const project = row.dataset.project;
+            const group = groups.get(project) ?? { matching: 0, running: 0, total: 0 };
+            groups.set(project, group);
+            group.total++;
+            if (container?.state === 'running') group.running++;
+
+            const matches = container ? this.matchesFilters(container) : false;
+            if (matches) {
+                group.matching++;
+                visibleCount++;
+            }
+            row.hidden = !matches || this.collapsed.has(project);
+        }
+
+        for (const header of this.grid.querySelectorAll('[data-group]')) {
+            const group = groups.get(header.dataset.group);
+            header.hidden = !group?.matching;
+            if (group) setGroupCount(header, group.running, group.total);
         }
 
         this.grid.querySelector('#empty-state-card')?.remove();
@@ -122,7 +172,7 @@ export class ContainerGrid {
 
         const ids = (list) =>
             list
-                .map((c) => c.id)
+                .map((c) => `${c.id}:${c.project}`)
                 .sort()
                 .join(',');
         if (ids(this.allContainers) !== ids(containers)) {
@@ -132,23 +182,30 @@ export class ContainerGrid {
             return;
         }
 
-        let stateChanged = false;
+        let changed = false;
         for (const container of containers) {
             const index = this.allContainers.findIndex((c) => c.id === container.id);
-            if (this.allContainers[index].state !== container.state) stateChanged = true;
-            this.allContainers[index] = { ...this.allContainers[index], ...container };
+            const previous = this.allContainers[index];
+            if (
+                previous.state !== container.state ||
+                previous.updateAvailable !== container.updateAvailable
+            ) {
+                changed = true;
+            }
+            this.allContainers[index] = { ...previous, ...container };
 
             let row = this.grid.querySelector(`[data-container-id="${container.id}"]`);
             if (!row) continue;
             if (row.dataset.currentState !== container.state) {
                 // Running and stopped rows offer different actions: rebuild the row.
                 const newRow = createContainerRow(container);
+                newRow.hidden = row.hidden;
                 row.replaceWith(newRow);
                 row = newRow;
             }
             this.fillStats(row, container);
         }
-        if (stateChanged) {
+        if (changed) {
             this.updateSummary();
             this.applyFilters();
         }
@@ -172,5 +229,8 @@ export class ContainerGrid {
         const disk = row.querySelector('[data-stat-disk]');
         if (disk && container.sizeRw !== undefined)
             disk.textContent = formatBytes(container.sizeRw);
+
+        const update = row.querySelector('[data-stat-update]');
+        if (update) update.hidden = container.updateAvailable !== true;
     }
 }
