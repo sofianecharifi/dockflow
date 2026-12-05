@@ -1,0 +1,132 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="theme-color" content="#0f172a">
+    <title>Stockage – DockFlow</title>
+    <link href="./css/output.css" rel="stylesheet">
+</head>
+
+<body class="min-h-screen">
+
+    <header class="border-b border-line">
+        <div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
+            <a href="index.html" class="flex items-center gap-2.5 font-semibold tracking-tight" aria-label="DockFlow">
+                <svg class="h-4 w-5 text-accent-text" viewBox="0 0 25 20" fill="currentColor" aria-hidden="true">
+                    <path d="M2.5 20A2.5 2.5 0 0 1 0 17.5v-15A2.5 2.5 0 0 1 2.5 0h20A2.5 2.5 0 0 1 25 2.5v15a2.5 2.5 0 0 1-2.5 2.5h-20Zm0-2.5h20V5h-20v12.5Zm4.375-1.25-1.75-1.75 3.22-3.25-3.25-3.25 1.78-1.75 5 5-5 5Zm5.625 0v-2.5H20v2.5h-7.5Z" />
+                </svg>
+                <span class="hidden sm:inline">DockFlow</span>
+            </a>
+            <nav class="flex h-full items-stretch gap-1 sm:gap-2" aria-label="Sections">
+                <a href="index.html" class="nav-link">Conteneurs</a>
+                <a href="storage.html" class="nav-link" aria-current="page">Stockage</a>
+                <a href="activity.html" class="nav-link">Journal</a>
+            </nav>
+            <button id="user-menu-btn" type="button" class="btn btn-ghost btn-icon ml-auto rounded-full border border-line"
+                aria-haspopup="menu" aria-expanded="false" aria-label="Compte">
+                <span id="user-initials" class="text-xs font-semibold"></span>
+            </button>
+        </div>
+    </header>
+
+    <main class="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+        <div class="py-8">
+            <h1 class="text-2xl font-semibold tracking-tight">Stockage</h1>
+            <p class="mt-1 text-sm text-muted">Ce que Docker occupe sur le disque du serveur, et ce qui peut partir.</p>
+        </div>
+
+        <section aria-labelledby="disk-title" class="border-t border-line py-8">
+            <div class="flex flex-wrap items-baseline justify-between gap-x-6 gap-y-1">
+                <h2 id="disk-title" class="font-semibold">Disque</h2>
+                <p class="num text-sm text-muted"><span id="disk-used" class="text-lg font-semibold text-fg">–</span> <span id="disk-total"></span></p>
+            </div>
+            <div id="disk-bar" class="usage-bar mt-4" role="img" aria-label="Répartition du disque"></div>
+            <ul id="disk-legend" class="mt-4 grid gap-x-8 gap-y-2 text-sm sm:grid-cols-2 lg:grid-cols-5"></ul>
+        </section>
+
+        <section id="cleanup" aria-labelledby="cleanup-title" class="border-t border-line py-8" data-admin>
+            <h2 id="cleanup-title" class="font-semibold">Faire de la place</h2>
+            <ul class="mt-4 divide-y divide-line overflow-hidden rounded-lg border border-line">
+                <li class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+                    <div class="min-w-0 flex-1">
+                        <p class="font-medium">Images orphelines</p>
+                        <p class="mt-0.5 text-sm text-muted">Anciennes versions laissées par les mises à jour, sans nom. Sans risque.</p>
+                    </div>
+                    <p id="dangling-size" class="num w-20 text-right text-sm">–</p>
+                    <button type="button" class="btn btn-secondary btn-sm w-28" data-cleanup="dangling">Supprimer</button>
+                </li>
+                <li class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+                    <div class="min-w-0 flex-1">
+                        <p class="font-medium">Images inutilisées</p>
+                        <p class="mt-0.5 text-sm text-muted">Aucun conteneur ne s’en sert. Docker les retéléchargera si un conteneur en a besoin.</p>
+                    </div>
+                    <p id="unused-size" class="num w-20 text-right text-sm">–</p>
+                    <button type="button" class="btn btn-secondary btn-sm w-28" data-cleanup="unused">Supprimer</button>
+                </li>
+                <li class="flex flex-wrap items-center gap-x-6 gap-y-2 px-4 py-3">
+                    <div class="min-w-0 flex-1">
+                        <p class="font-medium">Cache de build</p>
+                        <p class="mt-0.5 text-sm text-muted">Étapes gardées par <code class="font-mono text-xs">docker build</code> pour aller plus vite la fois suivante.</p>
+                    </div>
+                    <p id="build-cache-size" class="num w-20 text-right text-sm">–</p>
+                    <button type="button" class="btn btn-secondary btn-sm w-28" data-cleanup="build-cache">Vider</button>
+                </li>
+            </ul>
+        </section>
+
+        <section aria-labelledby="images-title" class="border-t border-line py-8">
+            <div class="flex items-baseline justify-between gap-4">
+                <h2 id="images-title" class="font-semibold">Images</h2>
+                <p id="images-summary" class="num text-sm text-muted"></p>
+            </div>
+            <div class="mt-4 overflow-x-auto rounded-lg border border-line">
+                <table class="table">
+                    <thead>
+                        <tr><th>Image</th><th class="text-right">Taille</th><th class="hidden sm:table-cell">Téléchargée</th><th>Utilisée par</th><th><span class="sr-only">Actions</span></th></tr>
+                    </thead>
+                    <tbody id="images-body"></tbody>
+                </table>
+            </div>
+        </section>
+
+        <section aria-labelledby="volumes-title" class="border-t border-line py-8">
+            <div class="flex items-baseline justify-between gap-4">
+                <h2 id="volumes-title" class="font-semibold">Volumes</h2>
+                <p id="volumes-summary" class="num text-sm text-muted"></p>
+            </div>
+            <p class="mt-1 text-sm text-muted">Les données des conteneurs. Supprimer un volume efface ses données pour de bon.</p>
+            <div class="mt-4 overflow-x-auto rounded-lg border border-line">
+                <table class="table">
+                    <thead>
+                        <tr><th>Volume</th><th class="text-right">Taille</th><th>Utilisé par</th><th><span class="sr-only">Actions</span></th></tr>
+                    </thead>
+                    <tbody id="volumes-body"></tbody>
+                </table>
+            </div>
+        </section>
+    </main>
+
+    <dialog id="confirmation-modal" class="dialog" aria-labelledby="confirmation-title">
+        <form method="dialog" class="p-5">
+            <h2 id="confirmation-title" class="text-base font-semibold"></h2>
+            <p id="confirmation-subtitle" class="mt-2 text-sm leading-relaxed text-muted"></p>
+            <label id="confirmation-checkbox-container" class="mt-4 flex items-start gap-2.5 text-sm">
+                <input id="confirmation-checkbox" type="checkbox" class="mt-0.5 h-4 w-4 shrink-0 accent-red-600">
+                <span id="confirmation-checkbox-label"></span>
+            </label>
+            <div class="mt-6 flex justify-end gap-2">
+                <button id="confirmation-cancel-btn" value="cancel" class="btn btn-secondary">Annuler</button>
+                <button id="confirmation-confirm-btn" value="confirm" class="btn btn-primary">Confirmer</button>
+            </div>
+        </form>
+    </dialog>
+
+    <div id="toast-container" class="pointer-events-none fixed inset-x-4 bottom-4 z-[120] flex flex-col items-end gap-2 sm:left-auto"
+        role="status" aria-live="polite"></div>
+
+    <script src="./js/pages/storage.page.js" type="module"></script>
+</body>
+
+</html>

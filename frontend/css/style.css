@@ -244,6 +244,7 @@ body.absolute-dark {
         border-radius: 0.25rem;
         font-size: 0.8125rem;
         color: var(--color-muted);
+        white-space: nowrap;
         cursor: pointer;
     }
     .segmented button[aria-pressed="true"] {
@@ -280,6 +281,93 @@ body.absolute-dark {
         transform: translateX(1rem);
     }
 
+    /* Section links of the header: the current page is underlined where the header ends. */
+    .nav-link {
+        display: inline-flex;
+        align-items: center;
+        padding: 0 0.375rem;
+        border-bottom: 2px solid transparent;
+        margin-bottom: -1px;
+        font-size: 0.875rem;
+        color: var(--color-muted);
+        transition: color 120ms;
+    }
+    .nav-link:hover {
+        color: var(--color-fg);
+    }
+    .nav-link[aria-current="page"] {
+        border-bottom-color: var(--color-accent);
+        color: var(--color-fg);
+        font-weight: 500;
+    }
+
+    /* A short fact attached to a name, such as "update available". */
+    .badge {
+        flex-shrink: 0;
+        padding: 0.0625rem 0.375rem;
+        border: 1px solid color-mix(in srgb, var(--color-accent) 45%, transparent);
+        border-radius: 0.25rem;
+        background: color-mix(in srgb, var(--color-accent) 12%, transparent);
+        color: var(--color-accent-text);
+        font-family: var(--font-sans);
+        font-size: 0.6875rem;
+        font-weight: 500;
+        line-height: 1.1rem;
+    }
+    .badge[data-tone="idle"] {
+        border-color: var(--color-line-strong);
+        background: transparent;
+        color: var(--color-muted);
+    }
+    .badge[data-tone="warn"] {
+        border-color: color-mix(in srgb, var(--color-warn) 45%, transparent);
+        background: color-mix(in srgb, var(--color-warn) 10%, transparent);
+        color: var(--color-warn);
+    }
+
+    .switch-sm {
+        width: 2rem;
+        height: 1.125rem;
+    }
+    .switch-sm::after {
+        top: 0.125rem;
+        left: 0.125rem;
+        width: 0.875rem;
+        height: 0.875rem;
+    }
+    .switch-sm[aria-checked="true"]::after {
+        transform: translateX(0.875rem);
+    }
+
+    /* Plain data tables: rows separated by lines, numbers right-aligned by the caller. */
+    .table {
+        width: 100%;
+        font-size: 0.875rem;
+    }
+    .table th {
+        padding: 0.5rem 1rem;
+        background: var(--color-panel);
+        color: var(--color-faint);
+        font-size: 0.75rem;
+        font-weight: 400;
+        text-align: left;
+    }
+    .table td {
+        padding: 0.625rem 1rem;
+        border-top: 1px solid var(--color-line);
+        vertical-align: middle;
+    }
+
+    .log-line {
+        display: block;
+    }
+    .log-line[hidden] {
+        display: none;
+    }
+    ::highlight(log-match) {
+        background-color: color-mix(in srgb, var(--color-warn) 45%, transparent);
+        color: #fff;
+    }
     .log-line-stderr {
         color: var(--color-fail);
     }
@@ -343,6 +431,7 @@ body.absolute-dark {
             padding-left: 0;
         }
     }
+    body[data-role="user"] [data-admin],
     body[data-role="user"] .ct-row button[data-action]:not([data-action="logs"]) {
         display: none;
     }
@@ -380,6 +469,61 @@ body.absolute-dark {
 
     .logs-dialog {
         width: min(100% - 2rem, 64rem);
+    }
+    .terminal-screen .xterm {
+        height: 100%;
+    }
+
+    /* Compose project header: folds its containers away. */
+    .ct-group {
+        background: color-mix(in srgb, var(--color-panel) 60%, transparent);
+    }
+    .ct-group button:hover {
+        background: var(--color-panel);
+    }
+    .ct-group .chevron {
+        transition: transform 150ms;
+    }
+    .ct-group button[aria-expanded="false"] .chevron {
+        transform: rotate(-90deg);
+    }
+
+    /* Disk usage as one bar split by what fills it. */
+    .usage-bar {
+        display: flex;
+        height: 0.625rem;
+        overflow: hidden;
+        border-radius: 9999px;
+        background: var(--color-raised);
+    }
+    .usage-bar > span {
+        height: 100%;
+        border-right: 2px solid var(--color-ink);
+    }
+    .usage-bar > span:last-child {
+        border-right: 0;
+    }
+    .swatch {
+        display: inline-block;
+        width: 0.625rem;
+        height: 0.625rem;
+        flex-shrink: 0;
+        border-radius: 0.125rem;
+    }
+    [data-part="images"] {
+        background: var(--color-accent);
+    }
+    [data-part="containers"] {
+        background: var(--color-run);
+    }
+    [data-part="volumes"] {
+        background: #a78bfa;
+    }
+    [data-part="buildCache"] {
+        background: var(--color-warn);
+    }
+    [data-part="other"] {
+        background: var(--color-line-strong);
     }
 }
 

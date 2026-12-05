@@ -71,3 +71,34 @@ export function formatBytes(bytes) {
     const exponent = Math.min(Math.floor(Math.log(bytes) / Math.log(1024)), SIZE_UNITS.length - 1);
     return `${numberFormat.format(bytes / 1024 ** exponent)} ${SIZE_UNITS[exponent]}`;
 }
+
+const timeFormat = new Intl.DateTimeFormat('fr-FR', { hour: '2-digit', minute: '2-digit' });
+const dayFormat = new Intl.DateTimeFormat('fr-FR', {
+    weekday: 'long',
+    day: 'numeric',
+    month: 'long',
+});
+
+/** "14:02". */
+export function formatTime(ms) {
+    return timeFormat.format(ms);
+}
+
+/** "Aujourd’hui", "Hier", or "jeudi 3 décembre". */
+export function formatDay(ms, now = Date.now()) {
+    const day = (t) => new Date(t).toDateString();
+    if (day(ms) === day(now)) return 'Aujourd’hui';
+    if (day(ms) === day(now - 86_400_000)) return 'Hier';
+    const text = dayFormat.format(ms);
+    return text.charAt(0).toUpperCase() + text.slice(1);
+}
+
+/** "il y a 3 jours", "il y a 2 mois": how old an image or a volume is. */
+export function formatAge(ms, now = Date.now()) {
+    const days = Math.floor((now - ms) / 86_400_000);
+    if (days < 1) return 'aujourd’hui';
+    if (days < 30) return `il y a ${days} jour${days > 1 ? 's' : ''}`;
+    if (days < 365) return `il y a ${Math.floor(days / 30)} mois`;
+    const years = Math.floor(days / 365);
+    return `il y a ${years} an${years > 1 ? 's' : ''}`;
+}

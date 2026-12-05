@@ -17,13 +17,15 @@ const MESSAGES = {
 };
 
 export class ContainerActions {
-    constructor(grid, getSocketInstance) {
+    constructor({ grid, getSocket, logsView, terminal }) {
         this.grid = grid;
-        this.getSocketInstance = getSocketInstance;
+        this.getSocketInstance = getSocket;
+        this.logsView = logsView;
+        this.terminal = terminal;
         this.gridElement = document.getElementById('containers-grid');
 
         this.gridElement?.addEventListener('click', (e) => this.handleClick(e));
-        initLogsModalEvents(this.getSocketInstance);
+        initLogsModalEvents();
     }
 
     handleClick(event) {
@@ -34,7 +36,7 @@ export class ContainerActions {
         const name = row?.dataset.containerName || 'ce conteneur';
 
         if (action === 'logs') {
-            openLogsModal(id, name, this.getSocketInstance());
+            openLogsModal(id, name, this.getSocketInstance(), this.logsView);
         } else if (action === 'menu') {
             this.openMenu(button, id, name, row.dataset.currentState === 'running');
         } else {
@@ -45,7 +47,12 @@ export class ContainerActions {
     openMenu(button, id, name, isRunning) {
         const run = (action) => () => this.confirmAndRun(action, id, name);
         toggleMenu(button, [
-            ...(isRunning ? [{ label: 'Redémarrer', onSelect: run('restart') }] : []),
+            ...(isRunning
+                ? [
+                      { label: 'Ouvrir un terminal', onSelect: () => this.terminal.open(id, name) },
+                      { label: 'Redémarrer', onSelect: run('restart') },
+                  ]
+                : []),
             { label: 'Mettre à jour l’image', onSelect: run('pull') },
             'separator',
             { label: 'Supprimer', tone: 'danger', onSelect: run('remove') },

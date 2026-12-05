@@ -3,6 +3,9 @@ import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { ContainerActions } from '../components/Dashboard/ContainerActions.js';
 import { ContainerGrid } from '../components/Dashboard/ContainerGrid.js';
 import { DashboardSocket } from '../components/Dashboard/DashboardSocket.js';
+import { HostPanel } from '../components/Dashboard/HostPanel.js';
+import { LogsView } from '../components/Dashboard/LogsView.js';
+import { TerminalDialog } from '../components/Dashboard/TerminalDialog.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 
 async function start() {
@@ -13,8 +16,16 @@ async function start() {
     initHeader();
 
     const grid = new ContainerGrid();
-    const socket = new DashboardSocket(grid);
-    new ContainerActions(grid, () => socket.socket);
+    const logsView = new LogsView();
+    const getSocket = () => socket.socket;
+    const terminal = new TerminalDialog(getSocket);
+    const socket = new DashboardSocket({
+        grid,
+        hostPanel: new HostPanel(),
+        logsView,
+        isBusy: () => terminal.isOpen || document.getElementById('logs-modal')?.open,
+    });
+    new ContainerActions({ grid, getSocket, logsView, terminal });
 
     try {
         socket.connect();

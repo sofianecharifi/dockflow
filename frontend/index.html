@@ -7,51 +7,74 @@
     <meta name="theme-color" content="#0f172a">
     <title>Conteneurs – DockFlow</title>
     <link href="./css/output.css" rel="stylesheet">
+    <link href="./css/xterm.css" rel="stylesheet">
 </head>
 
 <body class="min-h-screen">
 
     <header class="border-b border-line">
-        <div class="mx-auto flex h-14 max-w-6xl items-center justify-between px-4 sm:px-6">
-            <a href="index.html" class="flex items-center gap-2.5 font-semibold tracking-tight">
+        <div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
+            <a href="index.html" class="flex items-center gap-2.5 font-semibold tracking-tight" aria-label="DockFlow">
                 <svg class="h-4 w-5 text-accent-text" viewBox="0 0 25 20" fill="currentColor" aria-hidden="true">
                     <path d="M2.5 20A2.5 2.5 0 0 1 0 17.5v-15A2.5 2.5 0 0 1 2.5 0h20A2.5 2.5 0 0 1 25 2.5v15a2.5 2.5 0 0 1-2.5 2.5h-20Zm0-2.5h20V5h-20v12.5Zm4.375-1.25-1.75-1.75 3.22-3.25-3.25-3.25 1.78-1.75 5 5-5 5Zm5.625 0v-2.5H20v2.5h-7.5Z" />
                 </svg>
-                DockFlow
+                <span class="hidden sm:inline">DockFlow</span>
             </a>
-            <button id="user-menu-btn" type="button" class="btn btn-ghost btn-icon rounded-full border border-line"
+            <nav class="flex h-full items-stretch gap-1 sm:gap-2" aria-label="Sections">
+                <a href="index.html" class="nav-link" aria-current="page">Conteneurs</a>
+                <a href="storage.html" class="nav-link">Stockage</a>
+                <a href="activity.html" class="nav-link">Journal</a>
+            </nav>
+            <button id="user-menu-btn" type="button" class="btn btn-ghost btn-icon ml-auto rounded-full border border-line"
                 aria-haspopup="menu" aria-expanded="false" aria-label="Compte">
                 <span id="user-initials" class="text-xs font-semibold"></span>
             </button>
         </div>
     </header>
 
-    <!-- The machine: what this DockFlow runs on, with two minutes of live history. -->
+    <!-- The machine: what this DockFlow runs on, with its recent history (2 minutes or 24 hours). -->
     <section class="border-b border-line bg-panel" aria-labelledby="host-name">
-        <div class="mx-auto grid max-w-6xl gap-x-12 gap-y-5 px-4 py-5 sm:px-6 md:grid-cols-[minmax(0,0.9fr)_minmax(0,1fr)_minmax(0,1fr)]">
-            <div class="min-w-0">
+        <div class="mx-auto grid max-w-6xl grid-cols-3 gap-x-4 gap-y-5 px-4 py-5 sm:gap-x-10 sm:px-6 lg:grid-cols-[minmax(0,0.85fr)_repeat(3,minmax(0,1fr))]">
+            <div class="col-span-3 min-w-0 lg:col-span-1">
                 <h1 id="host-name" class="truncate text-xl font-semibold tracking-tight">Serveur</h1>
                 <p id="cpu-model" class="mt-1 truncate text-sm text-muted">&nbsp;</p>
+                <div id="history-range" class="segmented mt-3" role="group" aria-label="Historique affiché">
+                    <button type="button" data-range="live" aria-pressed="true">2 min</button>
+                    <button type="button" data-range="day" aria-pressed="false">24 h</button>
+                </div>
             </div>
             <div class="min-w-0">
-                <p class="text-sm text-muted">Processeur</p>
-                <div class="mt-1 flex items-end gap-4">
-                    <p class="num shrink-0 text-lg font-semibold leading-none"><span id="cpu-text">–</span></p>
-                    <svg id="cpu-spark" class="spark h-8 min-w-0 flex-1" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
+                <p class="truncate text-sm text-muted">Processeur</p>
+                <div class="mt-1">
+                    <p class="num truncate text-base font-semibold leading-tight sm:text-lg"><span id="cpu-text">–</span></p>
+                    <svg id="cpu-spark" class="spark mt-2 block h-9 w-full" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
                         <path class="spark-area" />
                         <path class="spark-line" />
                     </svg>
                 </div>
+                <p id="cpu-peak" class="num mt-1.5 text-xs text-faint" hidden></p>
             </div>
             <div class="min-w-0">
                 <p class="text-sm text-muted">Mémoire</p>
-                <div class="mt-1 flex items-end gap-4">
-                    <p class="num shrink-0 text-lg font-semibold leading-none"><span id="ram-text">–</span> <span id="ram-total" class="text-sm font-normal text-muted"></span></p>
-                    <svg id="ram-spark" class="spark h-8 min-w-0 flex-1" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
+                <div class="mt-1">
+                    <p class="num truncate text-base font-semibold leading-tight sm:text-lg"><span id="ram-text">–</span> <span id="ram-total" class="hidden text-sm font-normal text-muted sm:inline"></span></p>
+                    <svg id="ram-spark" class="spark mt-2 block h-9 w-full" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
                         <path class="spark-area" />
                         <path class="spark-line" />
                     </svg>
                 </div>
+                <p id="ram-peak" class="num mt-1.5 text-xs text-faint" hidden></p>
+            </div>
+            <div class="min-w-0">
+                <p class="text-sm text-muted">Disque</p>
+                <div class="mt-1">
+                    <p class="num truncate text-base font-semibold leading-tight sm:text-lg"><span id="disk-text">–</span> <span id="disk-total" class="hidden text-sm font-normal text-muted sm:inline"></span></p>
+                    <svg id="disk-spark" class="spark mt-2 block h-9 w-full" viewBox="0 0 120 40" preserveAspectRatio="none" aria-hidden="true">
+                        <path class="spark-area" />
+                        <path class="spark-line" />
+                    </svg>
+                </div>
+                <p id="disk-peak" class="num mt-1.5 text-xs text-faint" hidden></p>
             </div>
         </div>
     </section>
@@ -64,7 +87,8 @@
             </div>
             <div class="flex w-full flex-wrap gap-2 sm:w-auto">
                 <input type="search" id="container-search-input" class="input h-8 min-w-0 flex-1 sm:w-56 sm:flex-none"
-                    placeholder="Filtrer par nom" aria-label="Filtrer par nom" autocomplete="off">
+                    placeholder="Nom, image ou projet" aria-label="Filtrer par nom, image ou projet"
+                    aria-keyshortcuts="/" autocomplete="off">
                 <div id="filter-btn-group" class="segmented" role="group" aria-label="Afficher">
                     <button type="button" data-filter="all" aria-pressed="true">Tous</button>
                     <button type="button" data-filter="running" aria-pressed="false">Actifs</button>
@@ -97,12 +121,36 @@
                 </button>
             </div>
         </div>
+        <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
+            <input type="search" id="logs-search" class="input h-8 min-w-0 flex-1 sm:max-w-xs" placeholder="Rechercher dans les logs"
+                aria-label="Rechercher dans les logs" autocomplete="off">
+            <label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
+                <button id="logs-errors-only" type="button" role="switch" aria-checked="false" class="switch switch-sm"></button>
+                Erreurs seulement
+            </label>
+            <p id="logs-count" class="num ml-auto text-xs text-faint" aria-live="polite"></p>
+        </div>
         <div id="logs-scroll-container" class="relative h-[65vh] overflow-y-auto bg-ink px-4 py-3">
             <pre id="logs-stream" class="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed"></pre>
             <button id="logs-scroll-bottom-btn" type="button" class="btn btn-secondary btn-sm sticky bottom-0 ml-auto bg-panel" hidden>
                 Aller à la fin
             </button>
         </div>
+    </dialog>
+
+    <dialog id="terminal-modal" class="dialog logs-dialog" aria-labelledby="terminal-title">
+        <div class="flex items-center justify-between gap-3 border-b border-line py-2 pl-4 pr-2">
+            <h2 id="terminal-title" class="truncate text-sm font-medium">Terminal</h2>
+            <div class="flex shrink-0 gap-1">
+                <button id="terminal-reopen-btn" type="button" class="btn btn-ghost btn-sm" hidden>Rouvrir</button>
+                <button id="close-terminal-btn" type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Fermer le terminal">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+        </div>
+        <div id="terminal-screen" class="terminal-screen h-[65vh] bg-ink p-2"></div>
     </dialog>
 
     <dialog id="confirmation-modal" class="dialog" aria-labelledby="confirmation-title">

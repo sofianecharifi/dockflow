@@ -5,11 +5,11 @@ import { showToast } from './toast.js';
 
 let logsSocket = null;
 
-export function openLogsModal(id, name, socket) {
+export function openLogsModal(id, name, socket, logsView) {
     const dialog = document.getElementById('logs-modal');
     if (!dialog || !socket) return;
     document.getElementById('logs-title').textContent = `Logs de ${name}`;
-    document.getElementById('logs-stream').textContent = '';
+    logsView.reset();
     dialog.dataset.containerId = id;
     dialog.dataset.containerName = name;
     logsSocket = socket;
