@@ -24,6 +24,17 @@ function clearRefreshCookie(req, res) {
     res.clearCookie(REFRESH_COOKIE, cookieOptions(req));
 }
 
+/** Where a session was last used from: { ip, userAgent }. */
+function clientOf(req) {
+    return { ip: req.ip ?? null, userAgent: (req.get('user-agent') ?? '').slice(0, 300) };
+}
+
+// The cookie is not sent by cross-origin clients (Tauri, API callers), so the session comes
+// from the access token; tokens minted before it carried a sid fall back to the cookie.
+function currentSid(req) {
+    return req.user.sid ?? auth.sessionOf(req.cookies[REFRESH_COOKIE]);
+}
+
 function setupStatus(req, res) {
     res.json({ setupRequired: auth.isSetupRequired() });
 }
@@ -48,7 +59,7 @@ async function login(req, res) {
         'Email et mot de passe requis.',
     );
 
-    const tokens = await auth.login(email, password, auth.clientOf(req));
+    const tokens = await auth.login(email, password, clientOf(req));
     if (!tokens) {
         throw new HttpError(401, 'Identifiants incorrects.');
     }
@@ -58,7 +69,7 @@ async function login(req, res) {
 
 function refresh(req, res) {
     const current = req.cookies[REFRESH_COOKIE];
-    const tokens = current ? auth.refresh(current, auth.clientOf(req)) : null;
+    const tokens = current ? auth.refresh(current, clientOf(req)) : null;
     if (!tokens) {
         clearRefreshCookie(req, res);
         throw new HttpError(401, 'Session invalide ou expirée.');
@@ -108,7 +119,7 @@ async function changePassword(req, res) {
         req.user.id,
         currentPassword,
         newPassword,
-        req.cookies[REFRESH_COOKIE],
+        currentSid(req),
     );
     // The other sessions are signed out; this one continues with a fresh access token.
     res.json({ message: 'Mot de passe mis à jour.', token });
@@ -123,7 +134,7 @@ async function elevate(req, res) {
 
 function listSessions(req, res) {
     res.set('Cache-Control', 'no-store');
-    res.json(auth.listSessions(req.user.id, req.cookies[REFRESH_COOKIE]));
+    res.json(auth.listSessions(req.user.id, currentSid(req)));
 }
 
 /** Signs out one session (`:id`) or, without an id, every session but this one. */
@@ -132,7 +143,7 @@ function revokeSession(req, res) {
     if (sid !== null && !Number.isSafeInteger(sid)) {
         throw new HttpError(400, 'Session invalide.');
     }
-    const count = auth.revokeSession(req.user.id, sid, req.cookies[REFRESH_COOKIE]);
+    const count = auth.revokeSession(req.user.id, sid, currentSid(req));
     if (sid !== null && !count) {
         throw new HttpError(404, 'Session introuvable.');
     }

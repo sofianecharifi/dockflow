@@ -31,11 +31,8 @@ test('security', async (t) => {
     const laptop = await login();
     const phone = await login();
 
-    await t.test('lists the active sessions and marks this one', async () => {
-        const res = await request('GET', '/auth/sessions', {
-            token: laptop.body.token,
-            cookie: laptop.cookie,
-        });
+    await t.test('lists the active sessions and marks this one, without the cookie', async () => {
+        const res = await request('GET', '/auth/sessions', { token: laptop.body.token });
         assert.equal(res.status, 200);
         assert.equal(res.body.length, 2);
         assert.equal(res.body.filter((s) => s.current).length, 1);
@@ -72,6 +69,17 @@ test('security', async (t) => {
             token: laptop.body.token,
         });
         assert.equal(again.status, 404);
+    });
+
+    await t.test('signing out the other devices keeps this one, without the cookie', async () => {
+        const res = await request('DELETE', '/auth/sessions', { token: laptop.body.token });
+        assert.equal(res.status, 200);
+        assert.equal((await request('GET', '/auth/me', { token: laptop.body.token })).status, 200);
+        const list = await request('GET', '/auth/sessions', { token: laptop.body.token });
+        assert.deepEqual(
+            list.body.map((s) => s.current),
+            [true],
+        );
     });
 
     await t.test(

@@ -120,6 +120,8 @@ class AccountPage {
                     await updatePassword($('current-password').value, next);
                     form.reset();
                     showToast('Mot de passe changé.', 'success');
+                    // The other sessions were signed out.
+                    this.loadSessions();
                 } catch (error) {
                     showToast(error.message, 'error');
                 }
@@ -183,7 +185,9 @@ class AccountPage {
                     badge.textContent = 'Cet appareil';
                     name.append(badge);
                 }
-                const used = Date.parse(session.lastUsedAt ?? `${session.createdAt}Z`);
+                const used = Date.parse(
+                    session.lastUsedAt ?? `${session.createdAt.replace(' ', 'T')}Z`,
+                );
                 const detail = document.createElement('p');
                 detail.className = 'mt-0.5 text-xs text-muted';
                 detail.textContent = [

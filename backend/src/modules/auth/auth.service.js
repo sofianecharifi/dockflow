@@ -14,11 +14,6 @@ function hashToken(token) {
     return crypto.createHash('sha256').update(token).digest('hex');
 }
 
-/** Where a session was last used from: { ip, userAgent }, from the request. */
-function clientOf(req) {
-    return { ip: req.ip ?? null, userAgent: (req.get('user-agent') ?? '').slice(0, 300) };
-}
-
 /** Starts a session (`sid` null) or rotates the token of session `sid`. */
 function issueTokens(user, client, existingSid = null) {
     const refreshToken = crypto.randomBytes(40).toString('hex');
@@ -178,17 +173,26 @@ function revoke(refreshToken) {
     db.prepare('DELETE FROM refresh_tokens WHERE token_hash = ?').run(hashToken(refreshToken));
 }
 
-/** The user's signed-in devices, the most recently used first; `current` marks this one. */
-function listSessions(userId, currentRefreshToken) {
-    const currentHash = currentRefreshToken ? hashToken(currentRefreshToken) : null;
+/** The session a refresh token belongs to, or null. */
+function sessionOf(refreshToken) {
+    if (!refreshToken) return null;
+    return (
+        db
+            .prepare('SELECT id FROM refresh_tokens WHERE token_hash = ?')
+            .get(hashToken(refreshToken))?.id ?? null
+    );
+}
+
+/** The user's signed-in devices, the most recently used first; `current` marks session `currentSid`. */
+function listSessions(userId, currentSid) {
     return db
         .prepare(
             `SELECT id, user_agent AS userAgent, ip, created_at AS createdAt,
-                    last_used_at AS lastUsedAt, token_hash = ? AS current
+                    last_used_at AS lastUsedAt, id = ? AS current
              FROM refresh_tokens WHERE user_id = ? AND expires_at > ?
              ORDER BY COALESCE(last_used_at, created_at) DESC`,
         )
-        .all(currentHash, userId, new Date().toISOString())
+        .all(currentSid, userId, new Date().toISOString())
         .map((s) => ({ ...s, current: s.current === 1 }));
 }
 
@@ -197,17 +201,21 @@ function listSessions(userId, currentRefreshToken) {
  * tokens stop at once (see tokens.js) and live connections are cut; the devices that stay
  * signed in reconnect on their own.
  */
-function revokeSession(userId, sid, currentRefreshToken) {
-    const result =
-        sid === null
-            ? db
-                  .prepare('DELETE FROM refresh_tokens WHERE user_id = ? AND token_hash IS NOT ?')
-                  .run(userId, currentRefreshToken ? hashToken(currentRefreshToken) : null)
-            : db
-                  .prepare('DELETE FROM refresh_tokens WHERE id = ? AND user_id = ?')
-                  .run(sid, userId);
-    if (result.changes) revokeLiveSessions(userId);
-    return result.changes;
+function revokeSession(userId, sid, currentSid) {
+    if (sid === null) {
+        // Without a current session, "every other one" would include the caller's own.
+        if (!currentSid) throw new HttpError(400, 'Session courante inconnue : reconnectez-vous.');
+        const { changes } = db
+            .prepare('DELETE FROM refresh_tokens WHERE user_id = ? AND id != ?')
+            .run(userId, currentSid);
+        if (changes) revokeLiveSessions(userId, null, currentSid);
+        return changes;
+    }
+    const { changes } = db
+        .prepare('DELETE FROM refresh_tokens WHERE id = ? AND user_id = ?')
+        .run(sid, userId);
+    if (changes) revokeLiveSessions(userId, sid);
+    return changes;
 }
 
 async function verifyPassword(userId, password) {
@@ -223,18 +231,15 @@ async function verifyPassword(userId, password) {
 
 /**
  * Signs out every other session at once (their access tokens stop working too); the one
- * identified by currentRefreshToken stays valid and gets the returned new access token.
+ * `currentSid` stays valid and gets the returned new access token.
  */
-async function changePassword(userId, currentPassword, newPassword, currentRefreshToken) {
+async function changePassword(userId, currentPassword, newPassword, currentSid) {
     await verifyPassword(userId, currentPassword);
+    if (!currentSid) throw new HttpError(400, 'Session courante inconnue : reconnectez-vous.');
     await users.setPassword(userId, newPassword);
-    const currentHash = currentRefreshToken ? hashToken(currentRefreshToken) : null;
-    users.revokeSessions(userId, currentHash);
+    db.prepare('DELETE FROM refresh_tokens WHERE user_id = ? AND id != ?').run(userId, currentSid);
     users.revokeAccessTokens(userId);
-    const sid = db
-        .prepare('SELECT id FROM refresh_tokens WHERE token_hash = ?')
-        .get(currentHash)?.id;
-    return signAccessToken(authState(userId), sid);
+    return signAccessToken(authState(userId), currentSid);
 }
 
 /** Checks the password again and returns a short-lived elevation token (see tokens.js). */
@@ -254,7 +259,7 @@ async function deleteAccount(userId, password) {
 
 module.exports = {
     REFRESH_TOKEN_TTL_MS,
-    clientOf,
+    sessionOf,
     currentSetupCode,
     listSessions,
     revokeSession,
