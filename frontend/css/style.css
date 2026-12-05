@@ -301,6 +301,16 @@ body.absolute-dark {
         font-weight: 500;
     }
 
+    /* Plain-HTTP warning, above the header. */
+    .http-warning {
+        border-bottom: 1px solid color-mix(in srgb, var(--color-warn) 35%, transparent);
+        background: color-mix(in srgb, var(--color-warn) 12%, var(--color-ink));
+        color: var(--color-warn);
+    }
+    .http-warning strong {
+        color: var(--color-warn);
+    }
+
     /* A short fact attached to a name, such as "update available". */
     .badge {
         flex-shrink: 0;

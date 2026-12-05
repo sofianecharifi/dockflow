@@ -7,6 +7,16 @@ import { HostPanel } from '../components/Dashboard/HostPanel.js';
 import { LogsView } from '../components/Dashboard/LogsView.js';
 import { TerminalDialog } from '../components/Dashboard/TerminalDialog.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
+import { showHttpsWarning } from '../components/https-warning.js';
+
+showHttpsWarning();
+
+/** Read-only accounts see the state and the logs, without the actions. */
+function applyUser(user) {
+    setHeaderUser(user);
+    document.body.dataset.role = user.role;
+    document.body.dataset.terminal = user.terminalEnabled === false ? 'off' : 'on';
+}
 
 async function start() {
     if (!getToken()) {
@@ -24,16 +34,14 @@ async function start() {
         hostPanel: new HostPanel(),
         logsView,
         isBusy: () => terminal.isOpen || document.getElementById('logs-modal')?.open,
+        onUser: applyUser,
     });
     new ContainerActions({ grid, getSocket, logsView, terminal });
 
     try {
         socket.connect();
         await grid.fetchAndRender();
-        const user = await fetchUserProfile();
-        setHeaderUser(user);
-        // Read-only accounts see the state and the logs, without the actions.
-        document.body.dataset.role = user.role;
+        applyUser(await fetchUserProfile());
     } catch (error) {
         console.error('Dashboard initialisation failed:', error);
         if (error.message === 'Session expirée') {

@@ -1,6 +1,7 @@
 const bcrypt = require('bcrypt');
 const db = require('../../config/database');
 const { HttpError } = require('../../lib/http-error');
+const { revokeLiveSessions } = require('../../lib/session-events');
 
 const BCRYPT_ROUNDS = 10;
 const PUBLIC_COLUMNS = 'id, email, username, role, created_at, updated_at';
@@ -50,6 +51,12 @@ async function create({ email, username, password, role }) {
     insert({ email, username, passwordHash: await hashPassword(password), role });
 }
 
+/** Invalidates every access token of the user and cuts their live connections. */
+function revokeAccessTokens(id) {
+    db.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?').run(id);
+    revokeLiveSessions(id);
+}
+
 function revokeSessions(id, keepTokenHash = null) {
     db.prepare('DELETE FROM refresh_tokens WHERE user_id = ? AND token_hash IS NOT ?').run(
         id,
@@ -65,6 +72,7 @@ async function update(id, { email, username, role, password }) {
         fields.push('password = ?');
         params.push(await hashPassword(password));
     }
+    const previousRole = findById(id)?.role;
     let changed;
     try {
         const sql = `UPDATE users SET ${fields.join(', ')} WHERE id = ?`;
@@ -74,6 +82,10 @@ async function update(id, { email, username, role, password }) {
     }
     if (changed && password) {
         revokeSessions(id);
+    }
+    // A new password signs the user out everywhere; a new role applies at once.
+    if (changed && (password || role !== previousRole)) {
+        revokeAccessTokens(id);
     }
     return changed;
 }
@@ -97,7 +109,11 @@ async function setPassword(id, password) {
 }
 
 function remove(id) {
-    return db.prepare('DELETE FROM users WHERE id = ?').run(id).changes > 0;
+    const removed = db.prepare('DELETE FROM users WHERE id = ?').run(id).changes > 0;
+    if (removed) {
+        revokeLiveSessions(id);
+    }
+    return removed;
 }
 
 module.exports = {
@@ -112,5 +128,6 @@ module.exports = {
     updateProfile,
     setPassword,
     revokeSessions,
+    revokeAccessTokens,
     remove,
 };

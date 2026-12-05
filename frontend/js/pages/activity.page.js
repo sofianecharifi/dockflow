@@ -3,8 +3,11 @@ import { activityDescription } from '../activity.js';
 import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
+import { showHttpsWarning } from '../components/https-warning.js';
 import { showToast } from '../components/toast.js';
 import { formatDay, formatTime } from '../format.js';
+
+showHttpsWarning();
 
 const PAGE_SIZE = 50;
 

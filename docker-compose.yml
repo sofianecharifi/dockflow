@@ -8,8 +8,9 @@ services:
       - /var/run/docker.sock:/var/run/docker.sock
       - ./backend/db:/app/backend/db
     environment:
-      # Set to true when DockFlow is served over HTTPS.
-      COOKIE_SECURE: "false"
-      # Set to true (or a hop count) when DockFlow runs behind a reverse proxy.
+      # Set to true (or a hop count) when DockFlow runs behind a reverse proxy: requests that
+      # reached the proxy over HTTPS then get a Secure session cookie. See README, "HTTPS".
       TRUST_PROXY: "false"
+      # Set to false to remove the in-browser terminal.
+      TERMINAL_ENABLED: "true"
     restart: unless-stopped

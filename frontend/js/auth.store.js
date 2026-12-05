@@ -96,7 +96,10 @@ export async function updatePassword(currentPassword, newPassword) {
         const errorData = await res.json();
         throw new Error(errorData.message || 'Erreur lors de la mise à jour du mot de passe');
     }
-    return res.json();
+    const data = await res.json();
+    // The other sessions are signed out; this one continues with the new token.
+    if (data.token) saveToken(data.token);
+    return data;
 }
 
 /**

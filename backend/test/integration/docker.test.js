@@ -5,7 +5,7 @@ const { test } = require('node:test');
 const { io } = require('socket.io-client');
 const docker = require('../../src/lib/docker');
 const updates = require('../../src/modules/containers/updates.service');
-const { startServer, setupAndLogin } = require('../helpers');
+const { ADMIN, startServer, setupAndLogin } = require('../helpers');
 
 const IMAGE = 'busybox:1.37';
 const NAME = `dockflow-test-${process.pid}`;
@@ -127,7 +127,15 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         socket.on('terminal-output', (text) => {
             output += text;
         });
+        // Without a fresh password confirmation, the terminal stays closed.
         socket.emit('terminal-open', { id: NAME, cols: 100, rows: 30 });
+        const [refused] = await once(socket, 'terminal-exit');
+        assert.equal(refused.code, 'elevation-required');
+
+        const elevation = (
+            await request('POST', '/auth/elevate', { token, body: { password: ADMIN.password } })
+        ).body.token;
+        socket.emit('terminal-open', { id: NAME, cols: 100, rows: 30, elevation });
         await once(socket, 'terminal-ready');
         socket.emit('terminal-input', 'echo $((6 * 7)); stty size\n');
         while (!/42/.test(output) || !/30 100/.test(output)) {
@@ -141,7 +149,10 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         const socket = io(request.origin, { auth: { token }, transports: ['websocket'] });
         t.after(() => socket.close());
         await once(socket, 'connect');
-        socket.emit('terminal-open', { id: `${NAME}-missing` });
+        const elevation = (
+            await request('POST', '/auth/elevate', { token, body: { password: ADMIN.password } })
+        ).body.token;
+        socket.emit('terminal-open', { id: `${NAME}-missing`, elevation });
         const [exit] = await once(socket, 'terminal-exit');
         assert.equal(exit.message, 'Conteneur introuvable.');
     });

@@ -90,6 +90,9 @@ test('auth flow', async (t) => {
             body: { currentPassword: ADMIN.password, newPassword: 'new-password' },
         });
         assert.equal(ok.status, 200);
+        // The old access token is revoked with the others; this session gets a new one.
+        assert.equal((await request('GET', '/auth/me', { token: session.token })).status, 401);
+        session.token = ok.body.token;
 
         assert.equal(
             (await request('POST', '/auth/refresh', { cookie: other.cookie })).status,

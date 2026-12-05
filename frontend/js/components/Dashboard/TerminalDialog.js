@@ -1,5 +1,10 @@
 // Shell in a container, in a dialog. xterm.js (340 KB) is only downloaded the first time a
 // terminal opens, so the dashboard does not pay for it.
+//
+// Opening one asks for the password again (the server checks it): a session left open on
+// someone else's screen is not enough to get a root shell. The confirmation is kept in memory
+// only, for as long as the server says it is valid (10 minutes).
+import { apiJson } from '../../api/api.js';
 
 const THEME = {
     background: '#0f172a',
@@ -32,6 +37,8 @@ export class TerminalDialog {
         this.dialog = document.getElementById('terminal-modal');
         this.screen = document.getElementById('terminal-screen');
         this.reopenBtn = document.getElementById('terminal-reopen-btn');
+        this.unlockForm = document.getElementById('terminal-unlock');
+        this.elevation = null;
         this.terminal = null;
         this.fit = null;
         this.container = null;
@@ -44,7 +51,11 @@ export class TerminalDialog {
         this.dialog.addEventListener('close', () => this.disconnect());
         // Escape belongs to the shell (vim, less): the dialog closes with its button only.
         this.dialog.addEventListener('cancel', (event) => event.preventDefault());
-        this.reopenBtn.addEventListener('click', () => this.start());
+        this.reopenBtn.addEventListener('click', () => this.launch());
+        this.unlockForm.addEventListener('submit', (event) => {
+            event.preventDefault();
+            this.unlock();
+        });
         this.resizeObserver = new ResizeObserver(() => this.resize());
     }
 
@@ -52,11 +63,64 @@ export class TerminalDialog {
         return this.dialog?.open ?? false;
     }
 
-    async open(id, name) {
+    hasElevation() {
+        // A margin of 30 s: a confirmation about to expire would fail on the server.
+        return this.elevation !== null && this.elevation.expiresAt - Date.now() > 30_000;
+    }
+
+    open(id, name) {
         if (!this.dialog) return;
         this.container = { id, name };
         document.getElementById('terminal-title').textContent = `Terminal de ${name}`;
         this.dialog.showModal();
+        if (this.hasElevation()) {
+            this.launch();
+        } else {
+            this.showUnlock();
+        }
+    }
+
+    showUnlock(message = '') {
+        this.disconnect();
+        this.elevation = null;
+        this.screen.hidden = true;
+        this.reopenBtn.hidden = true;
+        this.unlockForm.hidden = false;
+        this.unlockForm.reset();
+        const error = document.getElementById('terminal-unlock-error');
+        error.textContent = message;
+        error.hidden = !message;
+        document.getElementById('terminal-password').focus();
+    }
+
+    async unlock() {
+        const button = this.unlockForm.querySelector('button[type=submit]');
+        const error = document.getElementById('terminal-unlock-error');
+        button.disabled = true;
+        error.hidden = true;
+        try {
+            const { token, expiresIn } = await apiJson('/api/auth/elevate', {
+                method: 'POST',
+                body: { password: document.getElementById('terminal-password').value },
+            });
+            this.elevation = { token, expiresAt: Date.now() + expiresIn * 1000 };
+            this.unlockForm.reset();
+            this.launch();
+        } catch (err) {
+            error.textContent = err.message;
+            error.hidden = false;
+        } finally {
+            button.disabled = false;
+        }
+    }
+
+    async launch() {
+        if (!this.hasElevation()) {
+            this.showUnlock();
+            return;
+        }
+        this.unlockForm.hidden = true;
+        this.screen.hidden = false;
 
         if (!this.terminal) {
             this.screen.textContent = 'Chargement du terminal…';
@@ -91,7 +155,11 @@ export class TerminalDialog {
         this.fit.fit();
 
         this.onOutput = (text) => this.terminal.write(text);
-        this.onExit = ({ message } = {}) => {
+        this.onExit = ({ code, message } = {}) => {
+            if (code === 'elevation-required') {
+                this.showUnlock('La confirmation a expiré : retapez votre mot de passe.');
+                return;
+            }
             this.terminal.write(`\r\n\x1b[90m${message ?? 'Session terminée.'}\x1b[0m\r\n`);
             this.reopenBtn.hidden = false;
             this.detach();
@@ -102,6 +170,7 @@ export class TerminalDialog {
             id: this.container.id,
             cols: this.terminal.cols,
             rows: this.terminal.rows,
+            elevation: this.elevation.token,
         });
         this.terminal.focus();
     }

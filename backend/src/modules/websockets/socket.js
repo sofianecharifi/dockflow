@@ -1,3 +1,4 @@
+const { sessionEvents } = require('../../lib/session-events');
 const { isContainerId } = require('../../lib/validate');
 const { verifyAccessToken } = require('../auth/tokens');
 const containers = require('../containers/containers.service');
@@ -105,13 +106,25 @@ function initWebSockets(io) {
     io.use(authenticate);
     const refreshStats = startStatsBroadcast(io);
     io.on('connection', (socket) => {
+        // One room per user, so a revoked user's connections can all be cut at once.
+        socket.join(`user:${socket.data.user.id}`);
         handleLogs(socket);
         handleTerminal(socket);
         // A new dashboard gets its first numbers now, not at the next tick.
         refreshStats();
     });
+    // Deleted, demoted or new password: the user's live connections (logs, terminals) end now.
+    // The client reconnects with a fresh token if its session is still valid.
+    const onRevoked = (userId) => io.in(`user:${userId}`).disconnectSockets(true);
+    sessionEvents.on('revoked', onRevoked);
     const stopEvents = containers.watchContainerEvents(refreshStats);
-    return { stop: stopEvents, refreshStats };
+    return {
+        stop: () => {
+            stopEvents();
+            sessionEvents.off('revoked', onRevoked);
+        },
+        refreshStats,
+    };
 }
 
 module.exports = { initWebSockets };

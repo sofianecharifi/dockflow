@@ -36,10 +36,28 @@ All settings are optional environment variables.
 | --------------- | ------------------------ | -------------------------------------------------------------- |
 | `PORT`          | `3000`                   | HTTP port                                                      |
 | `DB_PATH`       | `backend/db/database.db` | SQLite file (`:memory:` for tests)                             |
-| `COOKIE_SECURE` | `false`                  | Set to `true` when DockFlow is served over HTTPS               |
+| `COOKIE_SECURE` | `false`                  | Force the `Secure` cookie flag (automatic for HTTPS requests)  |
 | `TRUST_PROXY`   | `false`                  | `true`, a hop count or proxy IPs when behind a reverse proxy   |
 | `CORS_ORIGINS`  | (none)                   | Extra allowed origins, comma-separated (desktop/mobile origins are built in) |
 | `DOCKER_SOCKET_PATH` | `/var/run/docker.sock` | Docker API socket (rootless Docker, Podman)               |
+| `TERMINAL_ENABLED` | `true`                | `false` removes the in-browser shell entirely                  |
+
+## HTTPS
+
+Over plain HTTP the password, the session and every terminal keystroke cross the network in
+clear, and DockFlow shows a warning banner. Put it behind a reverse proxy that handles HTTPS,
+for example [Caddy](https://caddyserver.com), which fetches the certificate by itself:
+
+```
+# Caddyfile
+dockflow.example.com {
+    reverse_proxy dockflow_app:3000
+}
+```
+
+Then set `TRUST_PROXY: "true"` so DockFlow sees that requests arrived over HTTPS: the session
+cookie gets the `Secure` flag and browsers are told to always use HTTPS (HSTS). Stop
+publishing port 3000 to the outside once the proxy is in place.
 
 ## Roles
 
@@ -49,8 +67,14 @@ All settings are optional environment variables.
 ## Security
 
 Access to the Docker socket is equivalent to root on the host. Only expose DockFlow on a
-trusted network or behind HTTPS, and keep the number of admin accounts small: an admin can
-open a shell in any running container. Every shell opened is written to the journal.
+trusted network or behind HTTPS, and keep the number of admin accounts small.
+
+- Rights are read from the database on every request: a deleted or demoted user loses access
+  at once, and their open connections (logs, terminals) are cut.
+- A new password signs the account out of every other session.
+- Opening a terminal asks for the password again (valid 10 minutes); a terminal closes after
+  15 minutes without a keystroke, and every shell opened is written to the journal. Set
+  `TERMINAL_ENABLED=false` to remove the feature.
 
 ## Development
 

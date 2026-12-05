@@ -54,7 +54,12 @@ async function overview() {
     }
     const images = (df.Images ?? []).map((image) => toImage(image, containersByImage));
     const volumes = (df.Volumes ?? []).map(toVolume);
-    const buildCache = (df.BuildCache ?? []).reduce((sum, entry) => sum + (entry.Size ?? 0), 0);
+    // Shared entries are image layers that BuildKit also lists as cache (always so with the
+    // containerd image store): they are already counted with the images, and pruning them
+    // frees nothing while the images exist. Only the rest takes space of its own.
+    const buildCache = (df.BuildCache ?? [])
+        .filter((entry) => !entry.Shared && !entry.InUse)
+        .reduce((sum, entry) => sum + (entry.Size ?? 0), 0);
     const containersSize = (df.Containers ?? []).reduce((sum, c) => sum + (c.SizeRw ?? 0), 0);
 
     return {
@@ -119,7 +124,9 @@ async function removeVolume(name) {
 }
 
 async function pruneBuildCache() {
-    const result = await docker.request('POST', '/build/prune');
+    // all: also the unused cache of past builds, not only dangling entries. Shared and in-use
+    // entries are never removed.
+    const result = await docker.request('POST', '/build/prune', { query: { all: 1 } });
     invalidate();
     return { reclaimed: result.SpaceReclaimed ?? 0 };
 }
