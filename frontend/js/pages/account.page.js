@@ -17,6 +17,32 @@ showHttpsWarning();
 
 const ROLE_LABELS = { admin: 'Administrateur', user: 'Consultation seule' };
 const $ = (id) => document.getElementById(id);
+const REPOSITORY_URL = 'https://github.com/sofianecharifi/dockflow';
+const builtAtFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
+
+/** Shows the commit the running image was built from (the image tag is sha-<short commit>). */
+function showBuild(build) {
+    if (!build?.commit) {
+        $('version-commit').textContent = 'Version de développement';
+        $('version-built').textContent =
+            'Lancée depuis le code source, pas depuis une image publiée.';
+        return;
+    }
+    const short = build.commit.slice(0, 7);
+    const link = document.createElement('a');
+    link.href = `${REPOSITORY_URL}/commit/${build.commit}`;
+    link.target = '_blank';
+    link.rel = 'noopener';
+    link.className = 'underline underline-offset-2';
+    link.textContent = short;
+    $('version-commit').replaceChildren('Commit ', link);
+    const builtAt = build.builtAt ? new Date(build.builtAt) : null;
+    $('version-built').textContent =
+        builtAt && !Number.isNaN(builtAt.getTime())
+            ? `Image construite le ${builtAtFormat.format(builtAt)}.`
+            : '';
+    $('version-tag').textContent = `Tag Docker : sha-${short}`;
+}
 
 /** Runs a form's async submit with its button disabled and relabelled meanwhile. */
 function busy(button, pendingLabel, task) {
@@ -46,6 +72,7 @@ class AccountPage {
             const user = await fetchUserProfile();
             this.currentUserId = user.id;
             setHeaderUser(user);
+            showBuild(user.build);
             $('username').value = user.username || '';
             $('email').value = user.email || '';
             if (user.role === 'admin') {

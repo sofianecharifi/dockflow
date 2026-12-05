@@ -23,6 +23,11 @@ module.exports = {
     trustProxy: trustProxy(process.env.TRUST_PROXY),
     // The in-browser shell can be turned off entirely on hosts that must not offer it.
     terminalEnabled: process.env.TERMINAL_ENABLED !== 'false',
+    // Set by the image build (Dockerfile): which commit is running, and when it was built.
+    build: {
+        commit: process.env.DOCKFLOW_COMMIT || null,
+        builtAt: process.env.DOCKFLOW_BUILT_AT || null,
+    },
     // Rootless Docker and Podman expose the same API on another socket.
     dockerSocketPath:
         process.env.DOCKER_SOCKET_PATH ||

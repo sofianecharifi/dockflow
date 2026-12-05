@@ -12,6 +12,10 @@ COPY --from=deps /app/backend/node_modules ./backend/node_modules
 COPY backend/package.json backend/app.js ./backend/
 COPY backend/src ./backend/src
 COPY frontend ./frontend
+# Last, so a new commit only rebuilds this layer. Empty outside CI builds.
+ARG DOCKFLOW_COMMIT=""
+ARG DOCKFLOW_BUILT_AT=""
+ENV DOCKFLOW_COMMIT=$DOCKFLOW_COMMIT DOCKFLOW_BUILT_AT=$DOCKFLOW_BUILT_AT
 
 WORKDIR /app/backend
 EXPOSE 3000

@@ -1,5 +1,5 @@
 const { HttpError } = require('../../lib/http-error');
-const { cookieSecure, terminalEnabled } = require('../../config/env');
+const { build, cookieSecure, terminalEnabled } = require('../../config/env');
 const { requireStrings, assertEmail, assertPassword } = require('../../lib/validate');
 const users = require('../users/users.service');
 const auth = require('./auth.service');
@@ -81,7 +81,7 @@ function getMe(req, res) {
     if (!user) {
         throw new HttpError(404, 'Utilisateur introuvable.');
     }
-    res.json({ ...user, terminalEnabled });
+    res.json({ ...user, terminalEnabled, build });
 }
 
 function updateMe(req, res) {

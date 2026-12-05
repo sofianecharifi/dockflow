@@ -28,6 +28,16 @@ in `./backend/db`.
 Update checks ask the registry for the current digest of each image every 6 hours, with the
 Docker daemon's own credentials. They never pull: pulling stays a deliberate action.
 
+### Image tags
+
+Every push to `main` publishes `ghcr.io/sofianecharifi/dockflow` twice, once the build finishes
+(about 30 s to 2 min after the merge; see the "Build and Publish Docker Image" workflow):
+
+- `latest`: the newest build, for Watchtower or `docker compose pull`;
+- `sha-<commit>` (e.g. `sha-8c09c7b`): that exact build, to pin a version or roll back.
+
+The account page shows the commit and build date of the running image.
+
 ## Configuration
 
 All settings are optional environment variables.
