@@ -109,3 +109,22 @@ test('formatSpan says how much history is shown', () => {
     assert.equal(formatSpan(3 * 3600), '3 h');
     assert.equal(formatSpan(3 * 3600 + 5 * 60), '3 h 05');
 });
+
+test('ports read as published → internal, and link only when reachable', async () => {
+    const { portHref, portLabel } = await import('../js/containers.js');
+    assert.equal(portLabel({ public: 8080, private: 80, type: 'tcp' }), '8080 → 80');
+    assert.equal(portLabel({ public: null, private: 5432, type: 'tcp' }), '5432');
+    assert.equal(portLabel({ public: 53, private: 53, type: 'udp' }), '53 → 53/udp');
+    assert.equal(portHref({ public: 8080, private: 80, type: 'tcp' }, 'nas.local'), 'http://nas.local:8080/');
+    assert.equal(portHref({ public: 443, private: 443, type: 'tcp' }, '10.0.0.2'), 'https://10.0.0.2:443/');
+    assert.equal(portHref({ public: 8080, private: 80, type: 'tcp' }, '::1'), 'http://[::1]:8080/');
+    assert.equal(portHref({ public: null, private: 80, type: 'tcp' }, 'nas.local'), null);
+    assert.equal(portHref({ public: 53, private: 53, type: 'udp' }, 'nas.local'), null);
+});
+
+test('the palette ranks name prefixes first and ignores accents', async () => {
+    const { rankItems } = await import('../js/search.js');
+    const items = [{ label: 'web-front' }, { label: 'api' , search: 'web' }, { label: 'Arrêtés' }];
+    assert.deepEqual(rankItems(items, 'web').map((i) => i.label), ['web-front', 'api']);
+    assert.deepEqual(rankItems(items, 'arrete').map((i) => i.label), ['Arrêtés']);
+});

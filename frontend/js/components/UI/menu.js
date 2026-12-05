@@ -8,7 +8,10 @@ function closeMenu({ restoreFocus = true } = {}) {
     const { element, anchor, cleanup } = current;
     current = null;
     cleanup();
-    element.remove();
+    element.setAttribute('data-closing', '');
+    // Shrinks out, then leaves; without animations (reduced motion) it leaves at once.
+    element.addEventListener('animationend', () => element.remove(), { once: true });
+    setTimeout(() => element.remove(), 200);
     anchor.setAttribute('aria-expanded', 'false');
     if (restoreFocus) anchor.focus();
 }
@@ -20,6 +23,7 @@ function position(element, anchor) {
     // Open upwards when the menu would overflow the bottom of the viewport.
     if (box.bottom + gap + element.offsetHeight > window.innerHeight - 8) {
         element.style.bottom = `${window.innerHeight - box.top + gap}px`;
+        element.dataset.side = 'top';
     } else {
         element.style.top = `${box.bottom + gap}px`;
     }

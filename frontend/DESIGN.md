@@ -1,0 +1,71 @@
+# DockFlow interface
+
+A dashboard for one Docker host, used daily, often for a few seconds at a time: check that
+everything runs, restart one thing, read a log. The interface stays quiet and dense; motion only
+explains what changed. This file is the reference for any new screen.
+
+## Colour
+
+Slate-navy ink, one blue for actions and focus, green for "running". Red is for real failures and
+destructive actions only; a container stopped on purpose is grey, not red.
+
+| Token          | Value     | Use                                            |
+| -------------- | --------- | ---------------------------------------------- |
+| `ink`          | `#0f172a` | Page background                                |
+| `sunken`       | `#0b1220` | Inputs, log and terminal wells                 |
+| `panel`        | `#151f32` | Host band, table headers, drawers, dialogs     |
+| `raised`       | `#1e293b` | Hover, selected segment                        |
+| `line`         | `#223049` | Hairlines between rows                         |
+| `line-strong`  | `#334155` | Control borders                                |
+| `fg` / `muted` / `faint` | `#e2e8f0` / `#94a3b8` / `#64748b` | Text, three levels only |
+| `accent`       | `#3b82f6` | Primary buttons, focus ring, current page      |
+| `run`          | `#34d399` | Running                                        |
+| `warn`         | `#fbbf24` | Restarting, paused, high usage                 |
+| `fail`         | `#f87171` | Exited with an error                           |
+
+The "Fond noir" setting swaps the four surfaces for true black; nothing else changes.
+
+## Type
+
+IBM Plex Sans for the interface and IBM Plex Mono for what is typed or read by machines (image
+names, ids, ports, logs). Both are self-hosted (`fonts/`, SIL Open Font License), so the app looks
+the same offline and in the Android app.
+
+Scale: 12 · 13 · 14 (body) · 16 · 20 (page title) · 28 (host figures on the login screen only).
+Weights 400, 500, 600. Numbers that change live use tabular figures (`.num`). No uppercase labels.
+
+## Layout
+
+- Desktop: header with the three sections, the command palette trigger (`Ctrl K`) and the account.
+- Phone and Android app: a slim top bar and a bottom tab bar for the three sections, so the thumb
+  reaches them; the palette is the search icon.
+- Containers are rows, not cards: name and image, state, ports, memory, disk, actions. A row opens
+  the container's panel (side drawer on desktop, bottom sheet on a phone) with everything Docker
+  knows about it that a person needs: ports, networks, mounts, variable names, restart policy.
+
+## Motion
+
+Tokens: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`, durations 120 ms (hover, press), 200 ms
+(menus, dialogs, toasts), 320 ms (drawers, page change).
+
+Motion answers an action and shows what changed:
+
+- dialogs and menus grow from where they were opened, and shrink back on close;
+- the drawer slides in from the edge it belongs to;
+- the selected segment of a switch slides to its new place;
+- a container being started or stopped pulses its state dot instead of greying the row;
+- rows that leave the list collapse; filtered rows move with a view transition;
+- moving between pages cross-fades the content under a header that stays put.
+
+Live data (stats every 2 s) never animates: numbers just change.
+
+One orchestrated moment, once per session: when the dashboard first loads, the host figures
+count up, the history lines draw from left to right, and the state dots of running containers
+light up from top to bottom, like a rack powering on. Under a second, never blocks input, and
+skipped entirely with `prefers-reduced-motion`.
+
+## Words
+
+French, plain verbs, sentence case. A button says what happens ("Arrêter", not "Valider"), and the
+toast that follows reuses the verb ("« web » est arrêté."). An empty or failed screen says what
+happened and what to do next.

@@ -17,28 +17,49 @@ const MESSAGES = {
 };
 
 export class ContainerActions {
-    constructor({ grid, getSocket, logsView, terminal }) {
+    constructor({ grid, getSocket, logsView, terminal, panel }) {
         this.grid = grid;
+        this.panel = panel;
         this.getSocketInstance = getSocket;
         this.logsView = logsView;
         this.terminal = terminal;
         this.gridElement = document.getElementById('containers-grid');
 
         this.gridElement?.addEventListener('click', (e) => this.handleClick(e));
+        document
+            .getElementById('panel-actions')
+            ?.addEventListener('click', (e) => this.handleClick(e));
+        // The palette, or a link to index.html#container=<id>, opens a container's panel.
+        document.addEventListener('dockflow:open-container', (e) => this.openPanel(e.detail.id));
         initLogsModalEvents();
+    }
+
+    /** Opens the panel of a container of the list, if it is (still) there. */
+    openPanel(id) {
+        const container = this.grid.allContainers.find((c) => c.id === id || c.name === id);
+        if (container) this.panel?.open(container);
     }
 
     handleClick(event) {
         const button = event.target.closest('button[data-action]');
-        if (!button) return;
+        // A click anywhere else on a row (not on a link) opens the container's panel.
+        if (!button) {
+            const row = event.target.closest('.ct-row');
+            if (row && !event.target.closest('a')) this.openPanel(row.dataset.containerId);
+            return;
+        }
         const { action, id } = button.dataset;
-        const row = button.closest('[data-container-id]');
-        const name = row?.dataset.containerName || 'ce conteneur';
+        const container = this.grid.allContainers.find((c) => c.id === id);
+        const name = container?.name || 'ce conteneur';
 
-        if (action === 'logs') {
+        if (action === 'open') {
+            this.openPanel(id);
+        } else if (action === 'logs') {
             openLogsModal(id, name, this.getSocketInstance(), this.logsView);
+        } else if (action === 'terminal') {
+            this.terminal.open(id, name);
         } else if (action === 'menu') {
-            this.openMenu(button, id, name, row.dataset.currentState === 'running');
+            this.openMenu(button, id, name, container?.state === 'running');
         } else {
             this.confirmAndRun(action, id, name);
         }
@@ -102,6 +123,7 @@ export class ContainerActions {
         const [pending, done] = MESSAGES[action].map((text) => text.replace('{name}', name));
         const toast = showToast(pending, 'info', 0);
         setRowBusy(row, true);
+        this.setPanelBusy(id, true);
         try {
             await actionContainer(id, action);
             toast.update(done, 'success');
@@ -115,6 +137,15 @@ export class ContainerActions {
         } finally {
             // The row may have been replaced by the state push in the meantime.
             setRowBusy(this.gridElement.querySelector(`[data-container-id="${id}"]`), false);
+            this.setPanelBusy(id, false);
+        }
+    }
+
+    setPanelBusy(id, busy) {
+        if (this.panel?.currentId !== id) return;
+        document.getElementById('panel-dot')?.toggleAttribute('data-busy', busy);
+        for (const button of document.querySelectorAll('#panel-actions button')) {
+            button.disabled = busy;
         }
     }
 }

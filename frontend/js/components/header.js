@@ -1,5 +1,7 @@
 import { clearToken, getInitials } from '../auth.store.js';
+import { initPalette } from './palette.js';
 import { toggleMenu } from './UI/menu.js';
+import { initSegmented } from './UI/segmented.js';
 
 async function logout() {
     try {
@@ -13,8 +15,10 @@ async function logout() {
     }
 }
 
-/** Wires the account button of the page header. */
+/** Wires the page header: account menu, command palette, segmented controls. */
 export function initHeader() {
+    initPalette();
+    initSegmented();
     const button = document.getElementById('user-menu-btn');
     button?.addEventListener('click', () =>
         toggleMenu(button, [

@@ -26,12 +26,16 @@ export function showToast(message, type = 'success', duration = 4000) {
 
     const toast = document.createElement('div');
     toast.className =
-        'pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-md border border-line-strong bg-panel px-3.5 py-2.5 text-sm shadow-lg shadow-black/40';
+        'toast pointer-events-auto flex max-w-sm items-center gap-2.5 rounded-md border border-line-strong bg-panel px-3.5 py-2.5 text-sm shadow-lg shadow-black/40';
     render(toast, message, type);
     container.append(toast);
 
     let timeoutId;
-    const close = () => toast.remove();
+    const close = () => {
+        toast.setAttribute('data-closing', '');
+        toast.addEventListener('animationend', () => toast.remove(), { once: true });
+        setTimeout(() => toast.remove(), 250);
+    };
     const schedule = (ms) => {
         clearTimeout(timeoutId);
         if (ms > 0) timeoutId = setTimeout(close, ms);

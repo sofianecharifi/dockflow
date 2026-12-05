@@ -24,6 +24,8 @@ export class HostPanel {
         this.live = { cpu: [], ram: [], disk: [] };
         this.day = null;
         this.dayTimer = null;
+        // Set by the dashboard on its first load of the session: the first figures count up.
+        this.countUp = false;
 
         const group = document.getElementById('history-range');
         group?.addEventListener('click', (event) => {
@@ -108,9 +110,17 @@ export class HostPanel {
         }
 
         const unavailable = 'Indisponible';
-        this.setText('cpu', stats.cpu === null ? unavailable : `${stats.cpu} %`);
-        this.setText('ram', stats.ram === null ? unavailable : formatBytes(stats.usedRam));
-        this.setText('disk', stats.disk == null ? unavailable : formatBytes(stats.usedDisk));
+        const figures = [
+            ['cpu', stats.cpu, stats.cpu, (v) => `${Math.round(v)} %`],
+            ['ram', stats.ram, stats.usedRam, formatBytes],
+            ['disk', stats.disk, stats.usedDisk, formatBytes],
+        ];
+        for (const [metric, percent, value, format] of figures) {
+            if (percent === null || percent === undefined) this.setText(metric, unavailable);
+            else if (this.countUp) this.animateText(metric, value, format);
+            else this.setText(metric, format(value));
+        }
+        this.countUp = false;
         this.setTotal('ram', stats.totalRam);
         this.setTotal('disk', stats.totalDisk);
 
@@ -122,6 +132,30 @@ export class HostPanel {
             if (series.length > LIVE_LENGTH) series.shift();
         }
         if (this.range === 'live') this.drawLive();
+    }
+
+    /** Fills the live charts with the server's recent samples, so they do not start empty. */
+    seed(samples) {
+        for (const metric of METRICS) {
+            const values = samples
+                .map((s) => s[metric])
+                .filter((v) => v !== null && v !== undefined);
+            this.live[metric] = values.slice(-LIVE_LENGTH);
+        }
+        if (this.range === 'live') this.drawLive();
+    }
+
+    /** Counts a figure up from zero (about 0.7 s, easing out). */
+    animateText(metric, target, format) {
+        const start = performance.now();
+        const duration = 700;
+        const step = (now) => {
+            const t = Math.min(1, (now - start) / duration);
+            const eased = 1 - (1 - t) ** 3;
+            this.setText(metric, format(target * eased));
+            if (t < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
     }
 
     setText(metric, text) {

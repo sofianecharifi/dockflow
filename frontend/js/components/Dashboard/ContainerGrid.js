@@ -58,9 +58,32 @@ export class ContainerGrid {
         });
     }
 
+    /** Loads the list over HTTP. Docker being down or the network failing is shown in place. */
     async fetchAndRender() {
-        this.allContainers = await getContainers();
+        try {
+            this.allContainers = await getContainers();
+        } catch (error) {
+            if (error.message === 'Session expirée') throw error;
+            this.showError(error);
+            return;
+        }
+        this.loaded = true;
         this.renderGrid();
+    }
+
+    showError(error) {
+        this.grid.removeAttribute('aria-busy');
+        if (this.summary) this.summary.textContent = '\u00a0';
+        const dockerDown = error.code === 'docker_unavailable';
+        this.grid.replaceChildren(
+            createEmptyRow(
+                dockerDown ? 'Docker ne répond pas' : 'La liste n’a pas pu être chargée',
+                dockerDown
+                    ? 'DockFlow tourne, mais le service Docker du serveur est arrêté ou inaccessible. Relancez-le (systemctl start docker), la liste reviendra seule.'
+                    : 'Le serveur DockFlow n’a pas répondu. Vérifiez votre connexion, puis réessayez.',
+                { label: 'Réessayer', onClick: () => this.fetchAndRender() },
+            ),
+        );
     }
 
     renderGrid() {
@@ -80,6 +103,14 @@ export class ContainerGrid {
             }
         }
         this.grid.replaceChildren(...nodes);
+        this.grid.removeAttribute('aria-busy');
+        // Running dots light up one after the other on the first load (see .boot in the CSS).
+        let index = 0;
+        for (const dot of this.grid.querySelectorAll('.ct-row .dot[data-tone="run"]')) {
+            dot.style.setProperty('--boot-index', index++);
+        }
+        // Keep the open container highlighted across re-renders.
+        if (this.panel?.currentId) this.panel.markRow(this.panel.currentId);
         this.updateSummary();
         this.applyFilters(true);
     }
@@ -110,7 +141,9 @@ export class ContainerGrid {
             !document.querySelector('dialog[open]') &&
             !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (animate) {
-            document.startViewTransition(() => this.updateVisibility());
+            const transition = document.startViewTransition(() => this.updateVisibility());
+            // A skipped transition (tab hidden, another one started) is not an error.
+            transition.ready.catch(() => {});
         } else {
             this.updateVisibility();
         }
@@ -180,8 +213,22 @@ export class ContainerGrid {
                 .join(',');
         if (ids(this.allContainers) !== ids(containers)) {
             // The push carries everything a row needs: no extra request.
+            const removed = this.allContainers.filter(
+                (c) => !containers.some((n) => n.id === c.id),
+            );
             this.allContainers = containers;
-            this.renderGrid();
+            this.loaded = true;
+            for (const container of removed) this.panel?.removed(container.id);
+            // A container created or removed is rare and worth showing: rows make room or
+            // close the gap. Never under a dialog (snapshots would paint over it).
+            const animate =
+                document.startViewTransition &&
+                !document.querySelector('dialog[open]') &&
+                !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+                this.grid.querySelector('.ct-row');
+            if (animate)
+                document.startViewTransition(() => this.renderGrid()).ready.catch(() => {});
+            else this.renderGrid();
             return;
         }
 
@@ -207,6 +254,7 @@ export class ContainerGrid {
                 row = newRow;
             }
             this.fillStats(row, container);
+            this.panel?.update(this.allContainers[index]);
         }
         if (changed) {
             this.updateSummary();
