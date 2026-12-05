@@ -835,6 +835,73 @@
     .shortcut-list dd {
         color: var(--color-muted);
     }
+    /* Touch only: a row swiped left slides over its quick actions, attached to its right edge. */
+    .swipe-list {
+        overflow-x: clip;
+    }
+    .swipe-list .ct-row {
+        touch-action: pan-y;
+        transition:
+            background-color var(--duration-fast),
+            transform var(--duration-slow) var(--ease-out);
+    }
+    .swipe-list .ct-row[data-swiping] {
+        transition: none;
+    }
+    .swipe-tray {
+        position: absolute;
+        inset-block: 0;
+        left: 100%;
+        display: flex;
+    }
+    .swipe-action {
+        min-width: 6rem;
+        padding: 0 1rem;
+        background: var(--color-raised);
+        font-weight: 500;
+    }
+    .swipe-action[data-tone="stop"] {
+        background: var(--color-line-strong);
+    }
+    .swipe-action[data-tone="accent"] {
+        background: var(--color-accent);
+        color: #fff;
+    }
+
+    /* Pull to refresh: a round indicator comes down with the finger, then spins while loading. */
+    .pull-refresh {
+        overscroll-behavior-y: contain;
+    }
+    .pull-indicator {
+        position: fixed;
+        z-index: 50;
+        top: calc(env(safe-area-inset-top) - 2.5rem);
+        left: calc(50% - 1.25rem);
+        display: grid;
+        place-items: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border: 1px solid var(--color-line-strong);
+        border-radius: 9999px;
+        background: var(--color-panel);
+        color: var(--color-muted);
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+            transform var(--duration-base) var(--ease-out),
+            opacity var(--duration-base) var(--ease-out),
+            color var(--duration-fast);
+    }
+    .pull-indicator[data-dragging] {
+        transition: color var(--duration-fast);
+    }
+    .pull-indicator[data-armed] {
+        color: var(--color-accent-text);
+    }
+    .pull-indicator[data-refreshing] svg {
+        animation: spin 800ms linear infinite;
+    }
     .status[data-tone="warn"] {
         color: var(--color-warn);
     }
@@ -1421,6 +1488,11 @@ body:has(#bulk-bar:not([hidden])) #toast-container {
     to {
         opacity: 0;
         transform: translateY(4px);
+    }
+}
+@keyframes spin {
+    to {
+        transform: rotate(1turn);
     }
 }
 @keyframes pulse {

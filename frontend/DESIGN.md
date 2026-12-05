@@ -90,6 +90,15 @@ Motion answers an action and shows what changed:
 - the first list after the skeleton settles in row by row; the panel's details replace their
   skeleton block by block; a container that changed state fades in its new actions.
 
+On touch screens, gestures follow the finger and settle with the same curve:
+
+- pulling a page down from its top brings a round indicator down with resistance; past the
+  threshold it turns blue, and on release it spins while the page reloads its data (never from a
+  dialog or a panel that scrolls on its own);
+- swiping a container row left slides it over Redémarrer and Arrêter (Démarrer when stopped),
+  for accounts that may act; a flick or half the way opens it, one row at a time, and any tap
+  elsewhere closes it. The same actions stay in the row's menu and the panel.
+
 Live host figures slide from one value to the next (450 ms), and the live history lines glide
 left by one sample over the 2 s between pushes, so the band moves continuously instead of
 jumping. Per-container figures in the list just change: dozens of rows moving every 2 s would be
