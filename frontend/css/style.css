@@ -748,8 +748,9 @@
         border-color: var(--color-accent);
         color: var(--color-accent-text);
     }
+    /* Read-only accounts keep the name (opens the panel) and Logs, not the actions. */
     body[data-role="user"] [data-admin],
-    body[data-role="user"] .ct-row button[data-action]:not([data-action="logs"]) {
+    body[data-role="user"] .ct-row button[data-action]:not([data-action="logs"], [data-action="open"]) {
         display: none;
     }
     .star[aria-pressed="true"] {
