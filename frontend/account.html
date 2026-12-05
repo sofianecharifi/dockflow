@@ -89,6 +89,17 @@
                     aria-labelledby="absolute-dark-label"></button>
             </div>
         </section>
+        <section id="version" class="grid gap-x-10 gap-y-5 border-t border-line py-8 md:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby="version-title">
+            <div>
+                <h2 id="version-title" class="font-semibold">Version</h2>
+                <p class="mt-1 text-sm text-muted">La version de DockFlow qui tourne sur ce serveur.</p>
+            </div>
+            <div class="max-w-md text-sm">
+                <p id="version-commit" class="font-medium">…</p>
+                <p id="version-built" class="mt-1 text-muted"></p>
+                <p id="version-tag" class="mt-1 whitespace-nowrap text-muted"></p>
+            </div>
+        </section>
         <section id="users" hidden class="grid gap-x-10 gap-y-5 border-t border-line py-8 md:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby="users-title">
             <div>
                 <h2 id="users-title" class="font-semibold">Utilisateurs</h2>
