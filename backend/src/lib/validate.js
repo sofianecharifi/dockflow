@@ -42,4 +42,22 @@ function isContainerId(id) {
     return typeof id === 'string' && CONTAINER_ID_PATTERN.test(id);
 }
 
-module.exports = { requireStrings, assertEmail, assertPassword, assertRole, isContainerId };
+// Volume names follow the same rule as container names.
+const isVolumeName = isContainerId;
+
+// Image ids as Docker lists them: "sha256:" and 64 hex digits, or a prefix of the hex.
+const IMAGE_ID_PATTERN = /^(sha256:)?[0-9a-f]{12,64}$/;
+
+function isImageId(id) {
+    return typeof id === 'string' && IMAGE_ID_PATTERN.test(id);
+}
+
+module.exports = {
+    requireStrings,
+    assertEmail,
+    assertPassword,
+    assertRole,
+    isContainerId,
+    isVolumeName,
+    isImageId,
+};

@@ -1,5 +1,6 @@
 const { HttpError } = require('../../lib/http-error');
 const { requireStrings, assertEmail, assertPassword, assertRole } = require('../../lib/validate');
+const activity = require('../activity/activity.service');
 const users = require('./users.service');
 
 function list(req, res) {
@@ -17,6 +18,7 @@ async function create(req, res) {
     assertRole(role);
 
     await users.create({ email, username, password, role });
+    activity.record(req.user.id, 'user.create', username);
     res.status(201).json({ message: 'Utilisateur créé.' });
 }
 
@@ -45,6 +47,7 @@ async function update(req, res) {
     if (!updated) {
         throw new HttpError(404, 'Utilisateur introuvable.');
     }
+    activity.record(req.user.id, 'user.update', username);
     res.json({ message: 'Utilisateur mis à jour.' });
 }
 
@@ -52,9 +55,11 @@ function remove(req, res) {
     if (Number(req.params.id) === req.user.id) {
         throw new HttpError(403, 'Vous ne pouvez pas supprimer votre propre compte ici.');
     }
-    if (!users.remove(req.params.id)) {
+    const user = users.findById(req.params.id);
+    if (!user || !users.remove(req.params.id)) {
         throw new HttpError(404, 'Utilisateur introuvable.');
     }
+    activity.record(req.user.id, 'user.remove', user.username);
     res.json({ message: 'Utilisateur supprimé.' });
 }
 

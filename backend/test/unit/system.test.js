@@ -1,4 +1,5 @@
 const assert = require('node:assert/strict');
+const fs = require('node:fs');
 const os = require('node:os');
 const { test } = require('node:test');
 
@@ -13,6 +14,8 @@ test('getStats', async (t) => {
     t.mock.method(os, 'totalmem', () => 1000);
     t.mock.method(os, 'freemem', () => 250);
     t.mock.method(os, 'hostname', () => 'nas-salon');
+    // 60 blocks used, 30 available, 10 reserved for root (counted as neither).
+    t.mock.method(fs, 'statfsSync', () => ({ blocks: 100, bfree: 40, bavail: 30, bsize: 10 }));
     const { getStats } = require('../../src/modules/system/system.service');
 
     await t.test('reports the busy share of CPU time since the previous call', () => {
@@ -25,6 +28,9 @@ test('getStats', async (t) => {
             ram: 75,
             usedRam: 750,
             totalRam: 1000,
+            disk: 67,
+            usedDisk: 600,
+            totalDisk: 900,
         });
     });
 
@@ -39,5 +45,9 @@ test('getStats', async (t) => {
         os.totalmem.mock.mockImplementation(() => 0);
         assert.equal(getStats().cpu, null);
         assert.equal(getStats().ram, null);
+        fs.statfsSync.mock.mockImplementation(() => {
+            throw new Error('ENOSYS');
+        });
+        assert.equal(getStats().disk, null);
     });
 });

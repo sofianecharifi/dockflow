@@ -6,8 +6,11 @@ const morgan = require('morgan');
 const { corsOptions } = require('./config/cors');
 const { nodeEnv, trustProxy } = require('./config/env');
 const { errorHandler, HttpError } = require('./lib/http-error');
+const activityRoutes = require('./modules/activity/activity.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const containersRoutes = require('./modules/containers/containers.routes');
+const storageRoutes = require('./modules/storage/storage.routes');
+const systemRoutes = require('./modules/system/system.routes');
 const usersRoutes = require('./modules/users/users.routes');
 
 const FRONTEND_DIR = path.join(__dirname, '../../frontend');
@@ -27,6 +30,9 @@ function createApp() {
     app.use('/api/auth', authRoutes);
     app.use('/api/containers', containersRoutes);
     app.use('/api/users', usersRoutes);
+    app.use('/api/storage', storageRoutes);
+    app.use('/api/system', systemRoutes);
+    app.use('/api/activity', activityRoutes);
     app.use('/api', () => {
         throw new HttpError(404, 'Route introuvable.');
     });

@@ -1,3 +1,4 @@
+const activity = require('../activity/activity.service');
 const containers = require('./containers.service');
 
 async function list(req, res) {
@@ -5,9 +6,12 @@ async function list(req, res) {
     res.json(await containers.list());
 }
 
-function action(run, message) {
+function action(name, run, message) {
     return async (req, res) => {
+        // Read first: a removed or recreated container no longer answers to its id.
+        const target = await containers.nameOf(req.params.id);
         await run(req.params.id);
+        activity.record(req.user.id, `container.${name}`, target);
         res.json({ message });
     };
 }
@@ -18,10 +22,14 @@ async function downloadLogs(req, res) {
 
 module.exports = {
     list,
-    start: action(containers.start, 'Conteneur démarré.'),
-    stop: action(containers.stop, 'Conteneur arrêté.'),
-    restart: action(containers.restart, 'Conteneur redémarré.'),
-    remove: action(containers.remove, 'Conteneur supprimé.'),
-    pullAndRecreate: action(containers.pullAndRecreate, 'Image mise à jour, conteneur recréé.'),
+    start: action('start', containers.start, 'Conteneur démarré.'),
+    stop: action('stop', containers.stop, 'Conteneur arrêté.'),
+    restart: action('restart', containers.restart, 'Conteneur redémarré.'),
+    remove: action('remove', containers.remove, 'Conteneur supprimé.'),
+    pullAndRecreate: action(
+        'pull',
+        containers.pullAndRecreate,
+        'Image mise à jour, conteneur recréé.',
+    ),
     downloadLogs,
 };

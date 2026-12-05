@@ -1,8 +1,15 @@
 # DockFlow
 
-A small web dashboard to manage the Docker containers of one host: see their state and
-memory use, start / stop / restart / remove them, pull a new image and recreate them,
-and read their logs live.
+A small web dashboard to manage the Docker containers of one host:
+
+- see their state and memory use, grouped by Docker Compose project;
+- start / stop / restart / remove them, and pull a new image and recreate them, with a badge
+  when the registry publishes a newer image;
+- read their logs live, search them, or show only errors;
+- open a shell in a running container (admins);
+- follow host CPU, memory and disk over the last 2 minutes or 24 hours;
+- see what Docker stores on disk and clean up unused images, volumes and build cache;
+- read a journal of who did what.
 
 It runs as a single container next to the Docker socket. The same UI is available in a
 browser, as a desktop app (Tauri) and as an Android app (Capacitor). The Android APK is on the [Releases](../../releases) page.
@@ -15,7 +22,11 @@ docker compose up -d
 
 Open `http://<host>:3000`. On first launch you create the administrator account.
 
-The SQLite database (users, sessions, signing secret) lives in `./backend/db`.
+The SQLite database (users, sessions, signing secret, journal, 24 hours of host metrics) lives
+in `./backend/db`.
+
+Update checks ask the registry for the current digest of each image every 6 hours, with the
+Docker daemon's own credentials. They never pull: pulling stays a deliberate action.
 
 ## Configuration
 
@@ -32,13 +43,14 @@ All settings are optional environment variables.
 
 ## Roles
 
-- **admin**: everything, including container actions and user management.
-- **user**: read-only: container list, stats and logs.
+- **admin**: everything, including container actions, shells, cleanups and user management.
+- **user**: read-only: container list, stats, logs, storage and the journal.
 
 ## Security
 
 Access to the Docker socket is equivalent to root on the host. Only expose DockFlow on a
-trusted network or behind HTTPS, and keep the number of admin accounts small.
+trusted network or behind HTTPS, and keep the number of admin accounts small: an admin can
+open a shell in any running container. Every shell opened is written to the journal.
 
 ## Development
 

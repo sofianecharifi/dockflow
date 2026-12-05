@@ -128,4 +128,43 @@ function demuxLogs(res, tty, onData) {
     });
 }
 
-module.exports = { DockerError, request, stream, pull, readJsonLines, demuxLogs };
+/**
+ * Sends a request that Docker upgrades to a raw two-way stream (exec start with stdin) and
+ * resolves with the socket. Keep-alive is off: the connection belongs to the stream.
+ */
+function hijack(path, body) {
+    return new Promise((resolve, reject) => {
+        const payload = JSON.stringify(body);
+        const req = http.request({
+            socketPath,
+            agent: false,
+            method: 'POST',
+            path,
+            headers: {
+                'content-type': 'application/json',
+                'content-length': Buffer.byteLength(payload),
+                connection: 'Upgrade',
+                upgrade: 'tcp',
+            },
+        });
+        req.on('upgrade', (res, socket, head) => {
+            if (head.length > 0) {
+                socket.unshift(head);
+            }
+            resolve(socket);
+        });
+        // A plain response means Docker refused the upgrade (unknown exec, stopped container).
+        req.on('response', async (res) => {
+            const text = await readAll(res);
+            let message = text.trim() || `Docker answered ${res.statusCode}`;
+            try {
+                message = JSON.parse(text).message ?? message;
+            } catch {}
+            reject(new DockerError(res.statusCode, message));
+        });
+        req.on('error', reject);
+        req.end(payload);
+    });
+}
+
+module.exports = { DockerError, request, stream, pull, hijack, readJsonLines, demuxLogs };
