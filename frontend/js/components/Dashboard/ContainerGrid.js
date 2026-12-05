@@ -102,9 +102,12 @@ export class ContainerGrid {
         if (!this.grid) return;
         // Rows move to their new places with a native view transition where available
         // (each row has its own view-transition-name); elsewhere they simply jump.
+        // Never under an open dialog: view-transition snapshots paint above the top layer,
+        // so the list would flash over the terminal or logs for the transition's duration.
         const animate =
             !skipAnimation &&
             document.startViewTransition &&
+            !document.querySelector('dialog[open]') &&
             !window.matchMedia('(prefers-reduced-motion: reduce)').matches;
         if (animate) {
             document.startViewTransition(() => this.updateVisibility());
@@ -207,7 +210,9 @@ export class ContainerGrid {
         }
         if (changed) {
             this.updateSummary();
-            this.applyFilters();
+            // Live data does not animate: a container stuck in a restart loop changes state
+            // on almost every push, which would start a view transition every few seconds.
+            this.applyFilters(true);
         }
     }
 
