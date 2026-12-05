@@ -137,7 +137,7 @@ test('resources charts: round axis tops, clock-aligned ticks, nearest sample, br
     assert.equal(niceCeil(2.5e9), 2.5e9);
     assert.equal(niceCeil(260e6), 500e6);
 
-    const hour = timeTicks(1000 * 900 + 60, 1000 * 900 + 3660, '1h');
+    const hour = timeTicks(1000 * 900 + 60, 1000 * 900 + 3660);
     assert.equal(hour.length, 4);
     assert.ok(hour.every((t) => t % 900 === 0));
 

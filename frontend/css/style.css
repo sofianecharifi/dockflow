@@ -827,6 +827,19 @@ body.absolute-dark {
         stroke-dasharray: 3 3;
         pointer-events: none;
     }
+    /* Drag to zoom is for a mouse or a pen (see resources.page.js). */
+    @media (pointer: fine) {
+        .chart-plot {
+            cursor: crosshair;
+        }
+    }
+    .chart-selection {
+        fill: var(--color-accent);
+        fill-opacity: 0.15;
+        stroke: var(--color-accent);
+        stroke-width: 1;
+        pointer-events: none;
+    }
     .chart-tooltip {
         position: fixed;
         top: 0;

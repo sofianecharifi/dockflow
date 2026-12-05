@@ -52,6 +52,15 @@ order, checked for colour-blind separation on the ink surface:
 while selected. Hovering one chart shows the crosshair on all three and every value at that
 minute; the table under the charts gives the same figures without hovering.
 
+With a mouse or a pen, dragging sideways on a chart draws a translucent accent band on all three;
+on release they all zoom to that span, the y axes fitting what is visible. "Réinitialiser le zoom"
+(or a double-click on a chart) returns to the whole range; a refresh or a range change keeps the
+zoom while it lies inside the new data. On touch, a sideways drag reads values and a tap pins the
+tooltip until a tap elsewhere, so there is no drag zoom. "Exporter" saves what is on screen (the
+selected containers over the zoomed span) as a CSV table or as a PNG of the three charts on the
+page background, with a title and a colour legend. The Android app has no export: its WebView
+cannot save downloads.
+
 ## Motion
 
 Tokens: `--ease-out: cubic-bezier(0.23, 1, 0.32, 1)`, durations 120 ms (hover, press), 200 ms
