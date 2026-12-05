@@ -6,6 +6,7 @@ import { rankItems } from '../search.js';
 
 const PAGES = [
     { label: 'Conteneurs', hint: 'Page', href: 'index.html' },
+    { label: 'Ressources', hint: 'Page', href: 'resources.html' },
     { label: 'Stockage', hint: 'Page', href: 'storage.html' },
     { label: 'Journal', hint: 'Page', href: 'activity.html' },
     { label: 'Compte', hint: 'Page', href: 'account.html' },

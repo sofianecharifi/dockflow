@@ -224,6 +224,18 @@ export class ContainerPanel {
                 ['Redémarrages', String(d.restartCount ?? 0)],
                 ['Redémarrage auto', describeRestartPolicy(d.restartPolicy)],
                 ['Créé le', when(d.createdAt)],
+                [
+                    'Historique',
+                    (() => {
+                        const link = element(
+                            'a',
+                            'text-accent-text hover:underline',
+                            'Processeur, mémoire et disque sur 7 jours',
+                        );
+                        link.href = `resources.html?c=${encodeURIComponent(d.name)}`;
+                        return link;
+                    })(),
+                ],
             ]),
             section('Réseau', [
                 ['Ports', d.ports.some((p) => p.public) ? createPorts(d.ports) : null],

@@ -15,6 +15,7 @@ router.param('id', (req, res, next, id) => {
 });
 
 router.get('/', requireAuth, containers.list);
+router.get('/history', requireAuth, containers.history);
 router.get('/:id', requireAuth, containers.details);
 router.get('/:id/logs/download', requireAuth, containers.downloadLogs);
 
