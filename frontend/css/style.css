@@ -596,15 +596,44 @@
         }
     }
 
+    .logs-stream {
+        font-size: 0.75rem;
+        white-space: pre-wrap;
+        word-break: break-all;
+    }
+    /* Without wrapping, the stream is as wide as its longest line so the level tints span it. */
+    .logs-stream[data-wrap="false"] {
+        width: max-content;
+        min-width: 100%;
+        white-space: pre;
+        word-break: normal;
+    }
+    .logs-level button {
+        padding: 0 0.5rem;
+    }
+    .btn-toggle[aria-pressed="true"] {
+        background: var(--color-raised);
+        color: var(--color-fg);
+    }
     .log-line {
         display: block;
     }
     .log-line[hidden] {
         display: none;
     }
+    .log-line[data-level="error"] {
+        background: color-mix(in srgb, var(--color-fail) 8%, transparent);
+    }
+    .log-line[data-level="warn"] {
+        background: color-mix(in srgb, var(--color-warn) 7%, transparent);
+    }
     ::highlight(log-match) {
         background-color: color-mix(in srgb, var(--color-warn) 45%, transparent);
         color: var(--color-fg);
+    }
+    ::highlight(log-match-current) {
+        background-color: var(--color-warn);
+        color: var(--color-ink);
     }
     .log-line-stderr {
         color: var(--color-fail);

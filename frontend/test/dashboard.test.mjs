@@ -3,7 +3,7 @@ import { test } from 'node:test';
 import { activityDescription } from '../js/activity.js';
 import { containerMatches, groupByProject, isFailing } from '../js/containers.js';
 import { formatAge, formatDay } from '../js/format.js';
-import { isErrorLine, lineMatches, splitLines } from '../js/logs.js';
+import { findMatches, levelMatches, lineLevel, splitLines } from '../js/logs.js';
 import { formatSpan, historyWindow, sparkPaths } from '../js/sparkline.js';
 
 const web = { name: 'shop-web-1', image: 'nginx:1.27', project: 'shop', state: 'running' };
@@ -36,13 +36,25 @@ test('log chunks are split into lines, keeping an unfinished one for later', () 
     assert.deepEqual(splitLines('done\n'), { lines: ['done'], rest: '' });
 });
 
-test('log filters: search text and errors only', () => {
-    assert.ok(isErrorLine('anything', 'stderr'));
-    assert.ok(isErrorLine('2026-12-05 ERROR db down', 'stdout'));
-    assert.ok(!isErrorLine('INFO terror movie', 'stdout'));
-    assert.ok(lineMatches('GET /api 200', 'stdout', { query: 'api' }));
-    assert.ok(!lineMatches('GET /api 200', 'stdout', { query: 'api', errorsOnly: true }));
-    assert.ok(lineMatches('Traceback (most recent call last)', 'stdout', { errorsOnly: true }));
+test('log levels: the first marker wins, stderr counts as an error', () => {
+    assert.equal(lineLevel('anything', 'stderr'), 'error');
+    assert.equal(lineLevel('2026-12-05 ERROR db down', 'stdout'), 'error');
+    assert.equal(lineLevel('{"level":"error","msg":"x"}', 'stdout'), 'error');
+    assert.equal(lineLevel('panic: runtime error', 'stdout'), 'error');
+    assert.equal(lineLevel('Traceback (most recent call last)', 'stdout'), 'error');
+    assert.equal(lineLevel('[warning] disk at 91%', 'stdout'), 'warn');
+    assert.equal(lineLevel('WARN retry after error', 'stdout'), 'warn');
+    assert.equal(lineLevel('WARN slow 5', 'stderr'), 'warn');
+    assert.equal(lineLevel('INFO terror movie, warnings: 0', 'stdout'), '');
+    assert.ok(levelMatches('', 'all'));
+    assert.ok(levelMatches('warn', 'warn'));
+    assert.ok(!levelMatches('error', 'warn'));
+});
+
+test('log search finds every occurrence, case-insensitively', () => {
+    assert.deepEqual(findMatches('Api GET /api/x', 'API'), [0, 9]);
+    assert.deepEqual(findMatches('aaaa', 'aa'), [0, 2]);
+    assert.deepEqual(findMatches('abc', ''), []);
 });
 
 test('journal entries read as a sentence, removals in red', () => {
