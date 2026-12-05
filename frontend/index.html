@@ -191,20 +191,42 @@
                 </button>
             </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-            <input type="search" id="logs-search" class="input h-8 min-w-0 flex-1 sm:max-w-xs" placeholder="Rechercher dans les logs"
-                aria-label="Rechercher dans les logs" autocomplete="off">
-            <label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
-                <button id="logs-errors-only" type="button" role="switch" aria-checked="false" class="switch switch-sm"></button>
-                Erreurs seulement
-            </label>
-            <p id="logs-count" class="num ml-auto text-xs text-faint" aria-live="polite"></p>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2">
+            <div class="flex min-w-0 flex-1 basis-56 items-center gap-1 sm:max-w-sm">
+                <input type="search" id="logs-search" class="input h-8 min-w-0 flex-1" placeholder="Rechercher dans les logs"
+                    aria-label="Rechercher dans les logs" aria-keyshortcuts="Enter Shift+Enter Escape" autocomplete="off">
+                <p id="logs-count" class="num w-14 shrink-0 text-center text-xs text-faint" aria-live="polite"></p>
+                <button id="logs-prev" type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Résultat précédent" title="Résultat précédent (Maj+Entrée)" disabled>
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m18 15-6-6-6 6" />
+                    </svg>
+                </button>
+                <button id="logs-next" type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Résultat suivant" title="Résultat suivant (Entrée)" disabled>
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                    </svg>
+                </button>
+            </div>
+            <div class="flex items-center gap-1">
+                <div id="logs-level" class="segmented logs-level" role="group" aria-label="Niveau affiché">
+                    <button type="button" data-level="all" aria-pressed="true">Tout</button>
+                    <button type="button" data-level="error" aria-pressed="false">Erreurs</button>
+                    <button type="button" data-level="warn" aria-pressed="false">Avertissements</button>
+                </div>
+                <button id="logs-wrap" type="button" class="btn btn-ghost btn-sm btn-icon btn-toggle" aria-pressed="true" aria-label="Retour à la ligne" title="Retour à la ligne">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18M3 12h15a3 3 0 0 1 0 6h-4m0 0 2-2m-2 2 2 2M3 18h7" />
+                    </svg>
+                </button>
+                <button id="logs-smaller" type="button" class="btn btn-ghost btn-sm btn-icon text-xs" aria-label="Réduire le texte" title="Réduire le texte">A−</button>
+                <button id="logs-bigger" type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Agrandir le texte" title="Agrandir le texte">A+</button>
+            </div>
         </div>
-        <div id="logs-scroll-container" class="relative h-[65vh] overflow-y-auto bg-sunken px-4 py-3">
-            <pre id="logs-stream" class="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed"></pre>
-            <button id="logs-scroll-bottom-btn" type="button" class="btn btn-secondary btn-sm sticky bottom-0 ml-auto bg-panel" hidden>
-                Aller à la fin
-            </button>
+        <div class="relative">
+            <div id="logs-scroll-container" class="h-[65vh] overflow-auto bg-sunken px-4 py-3">
+                <pre id="logs-stream" class="logs-stream font-mono leading-relaxed"></pre>
+            </div>
+            <button id="logs-scroll-bottom-btn" type="button" class="btn btn-secondary btn-sm num absolute bottom-3 left-1/2 -translate-x-1/2 bg-panel" hidden></button>
         </div>
     </dialog>
 

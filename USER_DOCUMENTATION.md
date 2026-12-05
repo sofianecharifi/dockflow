@@ -24,6 +24,13 @@ Open DockFlow and create the administrator account (email and a password of at l
 Open a container to follow its logs live (standard output and errors), or download them as
 a text file.
 
+- **Search**: matches are highlighted; Enter and Shift+Enter (or the arrows) move between them,
+  Escape clears the search.
+- **Level**: show all lines, errors only or warnings only. Error lines are tinted red, warnings
+  amber; a line on standard error without a level counts as an error.
+- **Following**: scrolling up pauses it; the "new lines" button returns to the end and resumes.
+- **Display**: line wrapping and text size are remembered on each device.
+
 ## Account and users
 
 - **Account**: change your name, email or password. Changing the password signs out your
