@@ -1,10 +1,9 @@
 import { apiJson } from '../../api/api.js';
 import { formatBytes } from '../../format.js';
-import { sparkPaths } from '../../sparkline.js';
+import { formatSpan, historyWindow, sparkPaths } from '../../sparkline.js';
 
 // Live view: two minutes at one sample every 2 s. Day view: the server's minute samples.
 const LIVE_LENGTH = 60;
-const DAY_SECONDS = 24 * 60 * 60;
 const DAY_REFRESH_MS = 60_000;
 const HIGH_USAGE = 85;
 const METRICS = ['cpu', 'ram', 'disk'];
@@ -25,6 +24,8 @@ export class HostPanel {
         this.live = { cpu: [], ram: [], disk: [] };
         this.day = null;
         this.dayTimer = null;
+        // Set by the dashboard on its first load of the session: the first figures count up.
+        this.countUp = false;
 
         const group = document.getElementById('history-range');
         group?.addEventListener('click', (event) => {
@@ -60,9 +61,14 @@ export class HostPanel {
         }
         if (this.range !== 'day') return;
         const end = Math.floor(Date.now() / 1000);
-        const x = (ts) => 1 - (end - ts) / DAY_SECONDS;
+        // With less than 24 hours recorded, the chart spans what exists instead of squeezing
+        // it into the right edge of a 24-hour axis.
+        const { start, span, complete } = historyWindow(this.day.ts, end);
+        const x = (ts) => (ts - start) / span;
         // A gap of more than three samples is downtime: the line breaks instead of bridging it.
-        const maxGap = (3 * this.day.interval) / DAY_SECONDS;
+        const maxGap = (3 * this.day.interval) / span;
+        const since =
+            complete || !this.day.ts.length ? '' : `Depuis ${formatSpan(end - this.day.ts[0])} : `;
 
         for (const metric of METRICS) {
             const values = this.day[metric];
@@ -74,7 +80,7 @@ export class HostPanel {
             const known = values.filter((v) => v !== null);
             const peak = document.getElementById(`${metric}-peak`);
             peak.textContent = known.length
-                ? `Pic ${Math.max(...known)} %, moyenne ${Math.round(known.reduce((a, b) => a + b, 0) / known.length)} %`
+                ? `${since}pic ${Math.max(...known)} %, moyenne ${Math.round(known.reduce((a, b) => a + b, 0) / known.length)} %`
                 : 'Pas encore de mesure : une par minute.';
         }
     }
@@ -104,9 +110,17 @@ export class HostPanel {
         }
 
         const unavailable = 'Indisponible';
-        this.setText('cpu', stats.cpu === null ? unavailable : `${stats.cpu} %`);
-        this.setText('ram', stats.ram === null ? unavailable : formatBytes(stats.usedRam));
-        this.setText('disk', stats.disk == null ? unavailable : formatBytes(stats.usedDisk));
+        const figures = [
+            ['cpu', stats.cpu, stats.cpu, (v) => `${Math.round(v)} %`],
+            ['ram', stats.ram, stats.usedRam, formatBytes],
+            ['disk', stats.disk, stats.usedDisk, formatBytes],
+        ];
+        for (const [metric, percent, value, format] of figures) {
+            if (percent === null || percent === undefined) this.setText(metric, unavailable);
+            else if (this.countUp) this.animateText(metric, value, format);
+            else this.setText(metric, format(value));
+        }
+        this.countUp = false;
         this.setTotal('ram', stats.totalRam);
         this.setTotal('disk', stats.totalDisk);
 
@@ -118,6 +132,30 @@ export class HostPanel {
             if (series.length > LIVE_LENGTH) series.shift();
         }
         if (this.range === 'live') this.drawLive();
+    }
+
+    /** Fills the live charts with the server's recent samples, so they do not start empty. */
+    seed(samples) {
+        for (const metric of METRICS) {
+            const values = samples
+                .map((s) => s[metric])
+                .filter((v) => v !== null && v !== undefined);
+            this.live[metric] = values.slice(-LIVE_LENGTH);
+        }
+        if (this.range === 'live') this.drawLive();
+    }
+
+    /** Counts a figure up from zero (about 0.7 s, easing out). */
+    animateText(metric, target, format) {
+        const start = performance.now();
+        const duration = 700;
+        const step = (now) => {
+            const t = Math.min(1, (now - start) / duration);
+            const eased = 1 - (1 - t) ** 3;
+            this.setText(metric, format(target * eased));
+            if (t < 1) requestAnimationFrame(step);
+        };
+        requestAnimationFrame(step);
     }
 
     setText(metric, text) {

@@ -6,6 +6,11 @@ async function list(req, res) {
     res.json(await containers.list());
 }
 
+async function details(req, res) {
+    res.set('Cache-Control', 'no-store');
+    res.json(await containers.details(req.params.id));
+}
+
 function action(name, run, message) {
     return async (req, res) => {
         // Read first: a removed or recreated container no longer answers to its id.
@@ -22,6 +27,7 @@ async function downloadLogs(req, res) {
 
 module.exports = {
     list,
+    details,
     start: action('start', containers.start, 'Conteneur démarré.'),
     stop: action('stop', containers.stop, 'Conteneur arrêté.'),
     restart: action('restart', containers.restart, 'Conteneur redémarré.'),

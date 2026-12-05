@@ -9,22 +9,24 @@ if (isApp) {
     }
 }
 
+/** Reads an error response: the server's message, and its code (e.g. docker_unavailable). */
+async function failure(response, fallback) {
+    if (response.status === 401) return new Error('Session expirée');
+    const body = await response.json().catch(() => ({}));
+    return Object.assign(new Error(body.message || fallback), { code: body.code });
+}
+
 export async function getContainers() {
-    const response = await fetchWithAuth(`${API_BASE}/api/containers`, {
-        method: 'GET',
-    });
+    const response = await fetchWithAuth(`${API_BASE}/api/containers`, { method: 'GET' });
+    if (!response.ok) throw await failure(response, 'Impossible de récupérer les conteneurs.');
+    return response.json();
+}
 
-    if (!response.ok) {
-        // invalid auth
-        if (response.status === 401) {
-            throw new Error('Session expirée');
-        }
-        // fallback
-        throw new Error('Impossible de récupérer les conteneurs.');
-    }
-
-    const data = await response.json();
-    return data;
+/** Ports, networks, mounts and variable names of one container, for its panel. */
+export async function getContainerDetails(id) {
+    const response = await fetchWithAuth(`${API_BASE}/api/containers/${encodeURIComponent(id)}`);
+    if (!response.ok) throw await failure(response, 'Le conteneur n’a pas pu être lu.');
+    return response.json();
 }
 
 export async function actionContainer(id, action) {

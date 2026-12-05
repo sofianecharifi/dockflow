@@ -32,7 +32,7 @@ for (const file of files) {
 }
 
 // Copy necessary folders
-['css', 'js'].forEach((folder) => {
+['css', 'fonts', 'js'].forEach((folder) => {
     copyDir(path.join(srcDir, folder), path.join(destDir, folder));
 });
 

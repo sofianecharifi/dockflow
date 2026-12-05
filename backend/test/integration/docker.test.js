@@ -34,11 +34,17 @@ async function createTestContainer() {
             Cmd: ['sh', '-c', 'echo hello-stdout; echo hello-stderr >&2; sleep 300'],
             // sleep ignores SIGTERM as PID 1: without this every stop would wait 10 seconds.
             StopTimeout: 1,
+            Env: ['DOCKFLOW_TEST_SECRET=must-not-leak'],
+            ExposedPorts: { '80/tcp': {} },
             Labels: {
                 'com.docker.compose.project': `${NAME}-project`,
                 'com.docker.compose.service': 'web',
             },
-            HostConfig: { NetworkMode: NETWORKS[0] },
+            // An empty HostPort lets Docker pick a free one.
+            HostConfig: {
+                NetworkMode: NETWORKS[0],
+                PortBindings: { '80/tcp': [{ HostPort: '' }] },
+            },
         },
     });
     await docker.request('POST', `/networks/${NETWORKS[1]}/connect`, { body: { Container: Id } });
@@ -83,6 +89,21 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         assert.equal(container.image, IMAGE);
         assert.equal(container.project, `${NAME}-project`);
         assert.equal(container.service, 'web');
+        // Published on both address families by Docker, listed once.
+        assert.equal(container.ports.length, 1);
+        assert.equal(container.ports[0].private, 80);
+        assert.ok(container.ports[0].public > 0);
+    });
+
+    await t.test('describe the container without environment values', async () => {
+        const res = await action('GET', `/${NAME}`);
+        assert.equal(res.status, 200);
+        assert.equal(res.body.name, NAME);
+        assert.deepEqual(res.body.networks.map((n) => n.name).sort(), [...NETWORKS].sort());
+        assert.equal(res.body.ports[0].private, 80);
+        assert.ok(res.body.env.includes('DOCKFLOW_TEST_SECRET'));
+        assert.doesNotMatch(JSON.stringify(res.body), /must-not-leak/);
+        assert.equal((await action('GET', '/does-not-exist')).status, 404);
     });
 
     await t.test('report a 409 when starting a running container', async () => {

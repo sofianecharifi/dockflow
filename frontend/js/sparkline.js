@@ -33,3 +33,26 @@ export function sparkPaths(points, maxGap = Number.POSITIVE_INFINITY) {
             .join(''),
     };
 }
+
+const DAY_SECONDS = 24 * 60 * 60;
+// Below this, a few minutes of samples would be stretched into a misleading wide curve.
+const MIN_WINDOW_SECONDS = 30 * 60;
+
+/**
+ * The time window the day chart shows: the last 24 hours, or from the first sample when the
+ * server has recorded less (a fresh install, or history just turned on). Times in seconds.
+ */
+export function historyWindow(timestamps, now) {
+    const first = timestamps[0] ?? now;
+    const span = Math.min(DAY_SECONDS, Math.max(MIN_WINDOW_SECONDS, now - first));
+    return { start: now - span, span, complete: now - first >= DAY_SECONDS - 60 };
+}
+
+/** "45 min", "3 h", "3 h 20": how much history the chart covers. */
+export function formatSpan(seconds) {
+    const minutes = Math.round(seconds / 60);
+    if (minutes < 60) return `${minutes} min`;
+    const hours = Math.floor(minutes / 60);
+    const rest = minutes % 60;
+    return rest ? `${hours} h ${String(rest).padStart(2, '0')}` : `${hours} h`;
+}

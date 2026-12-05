@@ -35,6 +35,7 @@ export class DashboardSocket {
         this.socket.on('connect', () => {
             this.failures = 0;
         });
+        this.socket.on('system-recent', (samples) => this.hostPanel.seed(samples));
         this.socket.on('system-stats', (stats) => this.hostPanel.update(stats));
         this.socket.on('containers-stats', (containers) => this.grid.updateInPlace(containers));
         this.socket.on('container-logs', (data) => this.logsView.append(data));

@@ -6,12 +6,16 @@ const system = require('../system/system.service');
 const { handleTerminal } = require('./terminal');
 
 const STATS_INTERVAL_MS = 2000;
+// The dashboard's live charts cover two minutes: a new page gets them filled at once.
+const RECENT_SAMPLES = 60;
 
 /**
- * Pushes host and container stats every STATS_INTERVAL_MS while someone is connected, and
- * returns a function that pushes them right away (new client, container state change).
+ * Samples the host every STATS_INTERVAL_MS, keeps the last RECENT_SAMPLES, and pushes host and
+ * container stats while someone is connected. Returns a function that samples and pushes right
+ * away (new client, container state change), and the recent host samples.
  */
 function startStatsBroadcast(io) {
+    const recent = [];
     let timer;
     let running = false;
     let requested = false;
@@ -24,9 +28,14 @@ function startStatsBroadcast(io) {
             return;
         }
         running = true;
+        // Host stats cost a few system calls: sampled even with nobody watching, so the
+        // charts of the next visitor start full. Containers are only listed for viewers.
+        const stats = system.getStats();
+        recent.push({ cpu: stats.cpu, ram: stats.ram, disk: stats.disk });
+        if (recent.length > RECENT_SAMPLES) recent.shift();
         if (io.engine.clientsCount > 0) {
             try {
-                io.emit('system-stats', system.getStats());
+                io.emit('system-stats', stats);
                 io.emit('containers-stats', await containers.listWithStats());
             } catch (err) {
                 console.error('Stats broadcast failed:', err.message);
@@ -42,7 +51,7 @@ function startStatsBroadcast(io) {
         timer = setTimeout(broadcast, STATS_INTERVAL_MS).unref();
     };
     broadcast();
-    return broadcast;
+    return { broadcast, recent: () => [...recent] };
 }
 
 // Desktop and mobile apps are cross-origin, so the token comes in the handshake, not a cookie.
@@ -104,8 +113,9 @@ function handleLogs(socket) {
  */
 function initWebSockets(io) {
     io.use(authenticate);
-    const refreshStats = startStatsBroadcast(io);
+    const { broadcast: refreshStats, recent } = startStatsBroadcast(io);
     io.on('connection', (socket) => {
+        socket.emit('system-recent', recent());
         // One room per user, so a revoked user's connections can all be cut at once.
         socket.join(`user:${socket.data.user.id}`);
         handleLogs(socket);

@@ -4,7 +4,7 @@ import { activityDescription } from '../js/activity.js';
 import { containerMatches, groupByProject } from '../js/containers.js';
 import { formatAge, formatDay } from '../js/format.js';
 import { isErrorLine, lineMatches, splitLines } from '../js/logs.js';
-import { sparkPaths } from '../js/sparkline.js';
+import { formatSpan, historyWindow, sparkPaths } from '../js/sparkline.js';
 
 const web = { name: 'shop-web-1', image: 'nginx:1.27', project: 'shop', state: 'running' };
 const db = { name: 'shop-db-1', image: 'postgres:17', project: 'shop', state: 'exited' };
@@ -83,4 +83,48 @@ test('sparklines break on missing samples and on gaps in time', () => {
         0.2,
     );
     assert.equal(gap.line.split('M').length - 1, 2);
+});
+
+test('the day chart spans the recorded history when it is shorter than 24 hours', () => {
+    const now = 100_000;
+    // 90 minutes recorded: the chart covers those 90 minutes, not 24 hours.
+    assert.deepEqual(historyWindow([now - 5400, now - 60], now), {
+        start: now - 5400,
+        span: 5400,
+        complete: false,
+    });
+    // A few minutes are shown on a 30-minute axis rather than stretched across the chart.
+    assert.equal(historyWindow([now - 120], now).span, 1800);
+    // A full day keeps the 24-hour axis.
+    assert.deepEqual(historyWindow([now - 86_400], now), {
+        start: now - 86_400,
+        span: 86_400,
+        complete: true,
+    });
+    assert.equal(historyWindow([], now).span, 1800);
+});
+
+test('formatSpan says how much history is shown', () => {
+    assert.equal(formatSpan(45 * 60), '45 min');
+    assert.equal(formatSpan(3 * 3600), '3 h');
+    assert.equal(formatSpan(3 * 3600 + 5 * 60), '3 h 05');
+});
+
+test('ports read as published → internal, and link only when reachable', async () => {
+    const { portHref, portLabel } = await import('../js/containers.js');
+    assert.equal(portLabel({ public: 8080, private: 80, type: 'tcp' }), '8080 → 80');
+    assert.equal(portLabel({ public: null, private: 5432, type: 'tcp' }), '5432');
+    assert.equal(portLabel({ public: 53, private: 53, type: 'udp' }), '53 → 53/udp');
+    assert.equal(portHref({ public: 8080, private: 80, type: 'tcp' }, 'nas.local'), 'http://nas.local:8080/');
+    assert.equal(portHref({ public: 443, private: 443, type: 'tcp' }, '10.0.0.2'), 'https://10.0.0.2:443/');
+    assert.equal(portHref({ public: 8080, private: 80, type: 'tcp' }, '::1'), 'http://[::1]:8080/');
+    assert.equal(portHref({ public: null, private: 80, type: 'tcp' }, 'nas.local'), null);
+    assert.equal(portHref({ public: 53, private: 53, type: 'udp' }, 'nas.local'), null);
+});
+
+test('the palette ranks name prefixes first and ignores accents', async () => {
+    const { rankItems } = await import('../js/search.js');
+    const items = [{ label: 'web-front' }, { label: 'api' , search: 'web' }, { label: 'Arrêtés' }];
+    assert.deepEqual(rankItems(items, 'web').map((i) => i.label), ['web-front', 'api']);
+    assert.deepEqual(rankItems(items, 'arrete').map((i) => i.label), ['Arrêtés']);
 });

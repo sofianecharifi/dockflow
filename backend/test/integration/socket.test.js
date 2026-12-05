@@ -30,6 +30,13 @@ test('WebSockets', async (t) => {
         assert.ok(stats.cpu === null || (stats.cpu >= 0 && stats.cpu <= 100));
     });
 
+    await t.test('send the recent host samples on connect, so live charts start full', async () => {
+        // The first connection above already made the server sample at least once.
+        const [recent] = await once(connect({ token: admin.token }), 'system-recent');
+        assert.ok(Array.isArray(recent) && recent.length >= 1);
+        assert.ok('cpu' in recent[0] && 'ram' in recent[0] && 'disk' in recent[0]);
+    });
+
     await t.test('refuse log requests for an invalid container id', async () => {
         const socket = connect({ token: admin.token });
         await once(socket, 'connect');

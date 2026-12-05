@@ -32,3 +32,34 @@ export function groupByProject(containers) {
         .sort(([a], [b]) => (a === null) - (b === null) || (a ?? '').localeCompare(b ?? ''))
         .map(([project, list]) => ({ project, containers: list.sort(compareContainers) }));
 }
+
+/** "8080 → 80" for a published port, "80" for one only exposed, "/udp" when not TCP. */
+export function portLabel(port) {
+    const protocol = port.type && port.type !== 'tcp' ? `/${port.type}` : '';
+    return port.public
+        ? `${port.public} → ${port.private}${protocol}`
+        : `${port.private}${protocol}`;
+}
+
+/**
+ * The address a published TCP port answers on, on the machine DockFlow is reached through;
+ * null for ports that are not published or not TCP. 443 and 8443 are opened over HTTPS.
+ */
+export function portHref(port, hostname) {
+    if (!port.public || (port.type && port.type !== 'tcp') || !hostname) return null;
+    const secure = port.public === 443 || port.public === 8443;
+    const host = hostname.includes(':') ? `[${hostname}]` : hostname;
+    return `${secure ? 'https' : 'http'}://${host}:${port.public}/`;
+}
+
+const RESTART_POLICIES = {
+    no: 'Jamais',
+    always: 'Toujours',
+    'unless-stopped': 'Sauf arrêt manuel',
+    'on-failure': 'Après une erreur',
+};
+
+/** The restart policy in words. */
+export function describeRestartPolicy(name) {
+    return RESTART_POLICIES[name] ?? name;
+}

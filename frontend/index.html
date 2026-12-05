@@ -7,38 +7,52 @@
     <meta name="theme-color" content="#0f172a">
     <title>Conteneurs – DockFlow</title>
     <link href="./css/output.css" rel="stylesheet">
+    <script src="./js/page-transition.js"></script>
     <link href="./css/xterm.css" rel="stylesheet">
 </head>
 
-<body class="min-h-screen">
+<body class="has-tabbar min-h-screen">
 
-    <header class="border-b border-line">
+    <header class="site-header border-b border-line">
         <div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
-            <a href="index.html" class="flex items-center gap-2.5 font-semibold tracking-tight" aria-label="DockFlow">
+            <a href="index.html" class="flex items-center gap-2.5 font-semibold tracking-tight">
                 <svg class="h-4 w-5 text-accent-text" viewBox="0 0 25 20" fill="currentColor" aria-hidden="true">
                     <path d="M2.5 20A2.5 2.5 0 0 1 0 17.5v-15A2.5 2.5 0 0 1 2.5 0h20A2.5 2.5 0 0 1 25 2.5v15a2.5 2.5 0 0 1-2.5 2.5h-20Zm0-2.5h20V5h-20v12.5Zm4.375-1.25-1.75-1.75 3.22-3.25-3.25-3.25 1.78-1.75 5 5-5 5Zm5.625 0v-2.5H20v2.5h-7.5Z" />
                 </svg>
-                <span class="hidden sm:inline">DockFlow</span>
+                DockFlow
             </a>
-            <nav class="flex h-full items-stretch gap-1 sm:gap-2" aria-label="Sections">
+            <nav class="hidden h-full items-stretch gap-2 md:flex" aria-label="Sections">
                 <a href="index.html" class="nav-link" aria-current="page">Conteneurs</a>
                 <a href="storage.html" class="nav-link">Stockage</a>
                 <a href="activity.html" class="nav-link">Journal</a>
             </nav>
-            <button id="user-menu-btn" type="button" class="btn btn-ghost btn-icon ml-auto rounded-full border border-line"
-                aria-haspopup="menu" aria-expanded="false" aria-label="Compte">
-                <span id="user-initials" class="text-xs font-semibold"></span>
-            </button>
+            <div class="ml-auto flex items-center gap-2">
+                <button type="button" class="search-trigger hidden md:inline-flex" data-open-palette
+                    aria-keyshortcuts="Control+K Meta+K" aria-label="Rechercher un conteneur ou une page">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <span class="pr-6">Rechercher</span>
+                    <kbd data-shortcut-label>Ctrl K</kbd>
+                </button>
+                <button type="button" class="btn btn-ghost btn-icon md:hidden" data-open-palette aria-label="Rechercher">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                </button>
+                <button id="user-menu-btn" type="button" class="btn btn-ghost btn-icon rounded-full border border-line"
+                    aria-haspopup="menu" aria-expanded="false" aria-label="Compte">
+                    <span id="user-initials" class="text-xs font-semibold"></span>
+                </button>
+            </div>
         </div>
     </header>
 
     <!-- The machine: what this DockFlow runs on, with its recent history (2 minutes or 24 hours). -->
     <section class="border-b border-line bg-panel" aria-labelledby="host-name">
         <div class="mx-auto grid max-w-6xl grid-cols-3 gap-x-4 gap-y-5 px-4 py-5 sm:gap-x-10 sm:px-6 lg:grid-cols-[minmax(0,0.85fr)_repeat(3,minmax(0,1fr))]">
-            <div class="col-span-3 min-w-0 lg:col-span-1">
-                <h1 id="host-name" class="truncate text-xl font-semibold tracking-tight">Serveur</h1>
-                <p id="cpu-model" class="mt-1 truncate text-sm text-muted">&nbsp;</p>
-                <div id="history-range" class="segmented mt-3" role="group" aria-label="Historique affiché">
+            <div class="col-span-3 flex min-w-0 items-center justify-between gap-4 lg:col-span-1 lg:block">
+                <div class="min-w-0">
+                    <h1 id="host-name" class="truncate text-xl font-semibold tracking-tight">Serveur</h1>
+                    <p id="cpu-model" class="mt-1 hidden truncate text-sm text-muted sm:block">&nbsp;</p>
+                </div>
+                <div id="history-range" class="segmented shrink-0 lg:mt-3" role="group" aria-label="Historique affiché">
                     <button type="button" data-range="live" aria-pressed="true">2 min</button>
                     <button type="button" data-range="day" aria-pressed="false">24 h</button>
                 </div>
@@ -86,10 +100,10 @@
                 <p id="containers-summary" class="num text-sm text-muted">&nbsp;</p>
             </div>
             <div class="flex w-full flex-wrap gap-2 sm:w-auto">
-                <input type="search" id="container-search-input" class="input h-8 min-w-0 flex-1 sm:w-56 sm:flex-none"
+                <input type="search" id="container-search-input" class="input h-8 min-w-[12rem] flex-1 sm:w-56 sm:flex-none"
                     placeholder="Nom, image ou projet" aria-label="Filtrer par nom, image ou projet"
                     aria-keyshortcuts="/" autocomplete="off">
-                <div id="filter-btn-group" class="segmented" role="group" aria-label="Afficher">
+                <div id="filter-btn-group" class="segmented w-full sm:w-auto" role="group" aria-label="Afficher">
                     <button type="button" data-filter="all" aria-pressed="true">Tous</button>
                     <button type="button" data-filter="running" aria-pressed="false">Actifs</button>
                     <button type="button" data-filter="stopped" aria-pressed="false">Arrêtés</button>
@@ -101,13 +115,68 @@
             <div class="ct-grid hidden border-b border-line bg-panel px-4 py-2 text-xs text-faint md:grid" aria-hidden="true">
                 <span>Nom</span>
                 <span>État</span>
+                <span>Ports</span>
                 <span class="text-right">Mémoire</span>
                 <span class="text-right">Disque</span>
                 <span></span>
             </div>
-            <ul id="containers-grid" class="divide-y divide-line"></ul>
+            <!-- Placeholder rows until the first list arrives. -->
+            <ul id="containers-grid" class="divide-y divide-line" aria-busy="true">
+                <li class="ct-grid px-4 py-3.5" aria-hidden="true">
+                    <div class="ct-name flex items-center gap-3"><span class="dot"></span><span class="skeleton w-40"></span></div>
+                    <span class="ct-status skeleton w-24"></span>
+                    <span class="ct-ports skeleton w-14"></span>
+                    <span class="ct-ram skeleton ml-auto w-12"></span>
+                    <span class="ct-disk skeleton ml-auto w-10"></span>
+                    <span class="ct-actions"></span>
+                </li>
+                <li class="ct-grid px-4 py-3.5" aria-hidden="true">
+                    <div class="ct-name flex items-center gap-3"><span class="dot"></span><span class="skeleton w-40"></span></div>
+                    <span class="ct-status skeleton w-24"></span>
+                    <span class="ct-ports skeleton w-14"></span>
+                    <span class="ct-ram skeleton ml-auto w-12"></span>
+                    <span class="ct-disk skeleton ml-auto w-10"></span>
+                    <span class="ct-actions"></span>
+                </li>
+                <li class="ct-grid px-4 py-3.5" aria-hidden="true">
+                    <div class="ct-name flex items-center gap-3"><span class="dot"></span><span class="skeleton w-40"></span></div>
+                    <span class="ct-status skeleton w-24"></span>
+                    <span class="ct-ports skeleton w-14"></span>
+                    <span class="ct-ram skeleton ml-auto w-12"></span>
+                    <span class="ct-disk skeleton ml-auto w-10"></span>
+                    <span class="ct-actions"></span>
+                </li>
+                <li class="ct-grid px-4 py-3.5" aria-hidden="true">
+                    <div class="ct-name flex items-center gap-3"><span class="dot"></span><span class="skeleton w-40"></span></div>
+                    <span class="ct-status skeleton w-24"></span>
+                    <span class="ct-ports skeleton w-14"></span>
+                    <span class="ct-ram skeleton ml-auto w-12"></span>
+                    <span class="ct-disk skeleton ml-auto w-10"></span>
+                    <span class="ct-actions"></span>
+                </li>
+            </ul>
         </div>
     </main>
+
+    <dialog id="container-panel" class="drawer" aria-labelledby="panel-name">
+        <div class="drawer-grip" aria-hidden="true"></div>
+        <div class="flex h-full max-h-[inherit] flex-col">
+            <div class="flex items-start gap-3 border-b border-line px-5 pb-4 pt-4 md:pt-5">
+                <span id="panel-dot" class="dot mt-2"></span>
+                <div class="min-w-0 flex-1">
+                    <h2 id="panel-name" class="truncate text-base font-semibold"></h2>
+                    <p id="panel-image" class="mt-0.5 truncate font-mono text-xs text-faint"></p>
+                </div>
+                <button type="button" class="btn btn-ghost btn-sm btn-icon -mr-2 -mt-1" data-close-panel aria-label="Fermer">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true">
+                        <path d="M18 6 6 18M6 6l12 12" />
+                    </svg>
+                </button>
+            </div>
+            <div id="panel-actions" class="flex flex-wrap gap-2 border-b border-line px-5 py-3"></div>
+            <div id="panel-body" class="min-h-0 flex-1 overflow-y-auto px-5 py-5"></div>
+        </div>
+    </dialog>
 
     <dialog id="logs-modal" class="dialog logs-dialog" aria-labelledby="logs-title">
         <div class="flex items-center justify-between gap-3 border-b border-line py-2 pl-4 pr-2">
@@ -130,7 +199,7 @@
             </label>
             <p id="logs-count" class="num ml-auto text-xs text-faint" aria-live="polite"></p>
         </div>
-        <div id="logs-scroll-container" class="relative h-[65vh] overflow-y-auto bg-ink px-4 py-3">
+        <div id="logs-scroll-container" class="relative h-[65vh] overflow-y-auto bg-sunken px-4 py-3">
             <pre id="logs-stream" class="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed"></pre>
             <button id="logs-scroll-bottom-btn" type="button" class="btn btn-secondary btn-sm sticky bottom-0 ml-auto bg-panel" hidden>
                 Aller à la fin
@@ -158,7 +227,7 @@
             <p id="terminal-unlock-error" class="field-error mt-2" role="alert" hidden></p>
             <button type="submit" class="btn btn-primary mt-5 w-full">Ouvrir le terminal</button>
         </form>
-        <div id="terminal-screen" class="terminal-screen h-[65vh] bg-ink p-2"></div>
+        <div id="terminal-screen" class="terminal-screen h-[65vh] bg-sunken p-2"></div>
     </dialog>
 
     <dialog id="confirmation-modal" class="dialog" aria-labelledby="confirmation-title">
@@ -176,8 +245,23 @@
         </form>
     </dialog>
 
-    <div id="toast-container" class="pointer-events-none fixed inset-x-4 bottom-4 z-[120] flex flex-col items-end gap-2 sm:left-auto"
+    <div id="toast-container" class="pointer-events-none fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[120] flex flex-col items-end gap-2 sm:left-auto md:bottom-4"
         role="status" aria-live="polite"></div>
+
+    <nav class="tabbar" aria-label="Sections">
+        <a href="index.html" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>
+            Conteneurs
+        </a>
+        <a href="storage.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+            Stockage
+        </a>
+        <a href="activity.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>
+            Journal
+        </a>
+    </nav>
 
     <script src="./js/socket.io.min.js"></script>
     <script src="./js/pages/dashboard.page.js" type="module"></script>
