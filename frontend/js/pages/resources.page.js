@@ -345,10 +345,22 @@ class ResourcesPage {
                     label.textContent = tickLabel(t);
                     plot.append(label);
                 }
+                // Lines stay inside the plot area, off the axis labels.
+                const clip = svg('clipPath', { id: `clip-${metric.key}` });
+                clip.append(
+                    svg('rect', {
+                        x: MARGIN.left,
+                        y: 0,
+                        width: plotWidth,
+                        height: MARGIN.top + plotHeight + 2,
+                    }),
+                );
+                plot.append(clip);
                 for (const s of series) {
                     plot.append(
                         svg('path', {
                             class: 'chart-line',
+                            'clip-path': `url(#clip-${metric.key})`,
                             stroke: s.color,
                             d: linePath(ts, s[metric.key], (i) => xOf(ts[i]), yOf, interval * 2.5),
                         }),
