@@ -67,6 +67,8 @@ export function initRowSwipe(list) {
                 !list.contains(row) ||
                 event.touches.length !== 1 ||
                 document.body.dataset.role !== 'admin' ||
+                // In selection mode a tap ticks the row; its actions are hidden.
+                list.hasAttribute('data-selecting') ||
                 event.target.closest('.swipe-tray')
             ) {
                 return;

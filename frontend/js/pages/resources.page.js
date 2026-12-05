@@ -654,7 +654,8 @@ class ResourcesPage {
         context.fillText(`Ressources : ${this.spanWords()}`, pad, pad + 8);
         context.font = font(12);
         for (const item of legend) {
-            context.fillStyle = item.color;
+            // A canvas does not resolve var(): read the token's value.
+            context.fillStyle = color(item.color.slice(4, -1));
             context.fillRect(item.x, item.y - 5, 10, 10);
             context.fillStyle = color('--color-fg');
             context.fillText(item.name, item.x + 16, item.y);
