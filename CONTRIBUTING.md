@@ -90,6 +90,41 @@ pas de commentaire « TODO » sans contexte.
 Avant d'ajouter un paquet : la bibliothèque standard de Node le fait-elle ?
 Peut-on l'écrire en moins de 30 lignes lisibles ? Si oui, pas de dépendance.
 
+## Versions Android
+
+GitHub Actions construit l'APK (`.github/workflows/android.yml`) :
+
+| Événement | Résultat |
+|---|---|
+| Push sur une branche qui touche `frontend/` | APK de debug, pour vérifier que l'app compile (artefact du run, 7 jours) |
+| Merge sur `main` | APK signé dans la pré-release **nightly**, remplacée à chaque merge |
+| Tag `vX.Y.Z` | APK signé dans la release `vX.Y.Z` |
+
+Publier une version stable :
+
+```bash
+git tag v1.2.0 && git push origin v1.2.0
+```
+
+### Clé de signature (une seule fois)
+
+Android n'installe une mise à jour que si elle est signée avec **la même clé** que la version installée. Il ne faut jamais la régénérer : sauvegardez le fichier `.jks` et ses mots de passe hors du dépôt.
+
+```bash
+keytool -genkeypair -v -keystore dockflow-release.jks -alias dockflow -keyalg RSA -keysize 4096 -validity 10000
+```
+
+Puis, dans *Settings → Secrets and variables → Actions* du dépôt, ajoutez :
+
+| Secret | Valeur |
+|---|---|
+| `ANDROID_KEYSTORE_BASE64` | la sortie de `base64 -w0 dockflow-release.jks` |
+| `ANDROID_KEYSTORE_PASSWORD` | le mot de passe du keystore |
+| `ANDROID_KEY_ALIAS` | `dockflow` |
+| `ANDROID_KEY_PASSWORD` | le mot de passe de la clé |
+
+Sans ces secrets, le workflow ne publie rien et l'indique par un avertissement.
+
 ## Commits
 
 Format [Conventional Commits](https://www.conventionalcommits.org/) :

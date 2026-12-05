@@ -1,7 +1,6 @@
 import { fetchWithAuth } from './fetch.js';
 
-const isApp =
-    window.Capacitor || window.__TAURI__ || window.navigator?.userAgent.includes('Electron');
+const isApp = window.Capacitor || window.__TAURI__;
 let API_BASE = '';
 if (isApp) {
     API_BASE = localStorage.getItem('dockflow_api_url');
