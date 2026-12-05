@@ -372,6 +372,7 @@ function watchContainerEvents(onChange) {
 
 module.exports = {
     list,
+    containerSizes,
     details,
     listWithStats,
     nameOf,

@@ -128,3 +128,27 @@ test('the palette ranks name prefixes first and ignores accents', async () => {
     assert.deepEqual(rankItems(items, 'web').map((i) => i.label), ['web-front', 'api']);
     assert.deepEqual(rankItems(items, 'arrete').map((i) => i.label), ['Arrêtés']);
 });
+
+test('resources charts: round axis tops, clock-aligned ticks, nearest sample, broken lines', async () => {
+    const { linePath, nearestIndex, niceCeil, timeTicks } = await import('../js/metrics-chart.js');
+    assert.equal(niceCeil(0), 1);
+    assert.equal(niceCeil(3.2), 5);
+    assert.equal(niceCeil(18), 20);
+    assert.equal(niceCeil(2.5e9), 2.5e9);
+    assert.equal(niceCeil(260e6), 500e6);
+
+    const hour = timeTicks(1000 * 900 + 60, 1000 * 900 + 3660, '1h');
+    assert.equal(hour.length, 4);
+    assert.ok(hour.every((t) => t % 900 === 0));
+
+    assert.equal(nearestIndex([], 5), -1);
+    assert.equal(nearestIndex([0, 60, 120], 80), 1);
+    assert.equal(nearestIndex([0, 60, 120], 100), 2);
+    assert.equal(nearestIndex([0, 60, 120], 500), 2);
+
+    const x = (i) => i * 10;
+    const y = (v) => v;
+    assert.equal(linePath([0, 60, 120], [1, 2, 3], x, y, 120), 'M0.0,1.0L10.0,2.0L20.0,3.0');
+    assert.equal(linePath([0, 60, 120], [1, null, 3], x, y, 120), 'M0.0,1.0h1.5M20.0,3.0h1.5');
+    assert.equal(linePath([0, 60, 600, 660], [1, 2, 3, 4], x, y, 120), 'M0.0,1.0L10.0,2.0M20.0,3.0L30.0,4.0');
+});

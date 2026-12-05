@@ -9,7 +9,8 @@ A small web dashboard to manage the Docker containers of one host:
 - open a shell in a running container (admins);
 - follow host CPU, memory and disk over the last 2 minutes or 24 hours;
 - see what Docker stores on disk and clean up unused images, volumes and build cache;
-- read a journal of who did what.
+- read a journal of who did what;
+- compare the CPU, memory and disk of containers over the last hour, day or week.
 
 It runs as a single container next to the Docker socket. The same UI is available in a
 browser, as a desktop app (Tauri) and as an Android app (Capacitor). The Android APK is on the [Releases](../../releases) page.

@@ -36,12 +36,21 @@ Weights 400, 500, 600. Numbers that change live use tabular figures (`.num`). No
 
 ## Layout
 
-- Desktop: header with the three sections, the command palette trigger (`Ctrl K`) and the account.
-- Phone and Android app: a slim top bar and a bottom tab bar for the three sections, so the thumb
+- Desktop: header with the four sections, the command palette trigger (`Ctrl K`) and the account.
+- Phone and Android app: a slim top bar and a bottom tab bar for the four sections, so the thumb
   reaches them; the palette is the search icon.
 - Containers are rows, not cards: name and image, state, ports, memory, disk, actions. A row opens
   the container's panel (side drawer on desktop, bottom sheet on a phone) with everything Docker
   knows about it that a person needs: ports, networks, mounts, variable names, restart policy.
+
+## Charts
+
+The Ressources page overlays up to eight containers per chart, one chart per measure (CPU,
+memory, disk) on a shared time axis: never two scales on one chart. Series colours, in picking
+order, checked for colour-blind separation on the ink surface:
+`#338ced #e76624 #00a888 #d28e05 #e24d8b #0aac23 #9887ef #eb6263`. A container keeps its colour
+while selected. Hovering one chart shows the crosshair on all three and every value at that
+minute; the table under the charts gives the same figures without hovering.
 
 ## Motion
 

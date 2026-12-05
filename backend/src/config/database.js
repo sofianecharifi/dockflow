@@ -54,6 +54,18 @@ db.exec(`
         ram INTEGER,
         disk INTEGER
     );
+
+    -- One sample a minute per running container, kept 7 days. Keyed by name, not id: a
+    -- container recreated by Compose or an image update keeps its history.
+    CREATE TABLE IF NOT EXISTS container_metrics (
+        name TEXT NOT NULL,
+        ts INTEGER NOT NULL,
+        cpu REAL,
+        ram INTEGER,
+        disk INTEGER,
+        PRIMARY KEY (name, ts)
+    ) WITHOUT ROWID;
+    CREATE INDEX IF NOT EXISTS container_metrics_ts ON container_metrics (ts);
 `);
 
 // Added after the first release: bumped to invalidate a user's access tokens at once.
