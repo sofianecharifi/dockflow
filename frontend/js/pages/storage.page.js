@@ -225,8 +225,14 @@ class StoragePage {
         );
     }
 
-    /** Runs a cleanup with a pending toast, then reloads the page's numbers. */
+    /**
+     * Runs a cleanup with a pending toast, then reloads the page's numbers. The cleanup
+     * buttons stay disabled meanwhile: a second click would only stack identical toasts.
+     */
     async run(pending, task, done) {
+        if (this.running) return;
+        this.running = true;
+        for (const button of document.querySelectorAll('[data-cleanup]')) button.disabled = true;
         const toast = showToast(pending, 'info', 0);
         try {
             const result = await task();
@@ -234,12 +240,18 @@ class StoragePage {
             await this.load();
         } catch (error) {
             toast.update(error.message || 'L’opération a échoué.', 'error', 8000);
+            this.renderCleanup();
+        } finally {
+            this.running = false;
         }
     }
 
     confirmCleanup(button) {
         const kind = button.dataset.cleanup;
-        const freed = (result) => `${formatBytes(result.reclaimed)} libérés.`;
+        const freed = (result) =>
+            result.reclaimed > 0
+                ? `${formatBytes(result.reclaimed)} libérés.`
+                : 'Rien à libérer : tout est encore utilisé.';
         if (kind === 'dangling') {
             this.run(
                 'Suppression des images orphelines…',
