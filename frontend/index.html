@@ -105,12 +105,23 @@
                 <input type="search" id="container-search-input" class="input h-8 min-w-[12rem] flex-1 sm:w-56 sm:flex-none"
                     placeholder="Nom, image ou projet" aria-label="Filtrer par nom, image ou projet"
                     aria-keyshortcuts="/" autocomplete="off">
-                <div id="filter-btn-group" class="segmented w-full sm:w-auto" role="group" aria-label="Afficher">
-                    <button type="button" data-filter="all" aria-pressed="true">Tous</button>
-                    <button type="button" data-filter="running" aria-pressed="false">Actifs</button>
-                    <button type="button" data-filter="stopped" aria-pressed="false">Arrêtés</button>
-                </div>
+                <select id="container-sort" class="input h-8 w-auto py-0" aria-label="Trier par">
+                    <option value="state">Actifs d’abord</option>
+                    <option value="name">Nom</option>
+                    <option value="ram">Mémoire</option>
+                </select>
+                <button type="button" id="density-toggle" class="btn btn-ghost btn-sm btn-icon hidden md:inline-flex"
+                    aria-pressed="false" aria-label="Vue compacte" title="Vue compacte">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+                </button>
             </div>
+        </div>
+        <div id="filter-btn-group" class="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Afficher">
+            <button type="button" class="chip" data-filter="all" aria-pressed="true">Tous</button>
+            <button type="button" class="chip" data-filter="running" aria-pressed="false">En marche</button>
+            <button type="button" class="chip" data-filter="stopped" aria-pressed="false">Arrêtés</button>
+            <button type="button" class="chip" data-filter="update" aria-pressed="false">Mise à jour dispo</button>
+            <button type="button" class="chip" data-filter="unhealthy" aria-pressed="false">Malsains</button>
         </div>
 
         <div class="overflow-hidden rounded-lg border border-line">

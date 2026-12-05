@@ -750,6 +750,12 @@
     body[data-role="user"] .ct-row button[data-action]:not([data-action="logs"]) {
         display: none;
     }
+    .star[aria-pressed="true"] {
+        color: var(--color-accent-text);
+    }
+    .star[aria-pressed="true"] svg {
+        fill: currentColor;
+    }
     .ct-row[data-busy] .ct-actions {
         opacity: 0.5;
     }
@@ -1247,6 +1253,16 @@
     animation-delay: calc(var(--enter-index, 0) * 28ms);
 }
 /* A container that just started or stopped: its new state and actions fade in. */
+/* Compact view, desktop only: unlayered so it wins over the rows' padding utilities. */
+@media (min-width: 768px) {
+    #containers-grid[data-compact] .ct-row {
+        padding-block: 0.375rem;
+    }
+    #containers-grid[data-compact] .ct-group button {
+        padding-block: 0.25rem;
+    }
+}
+
 .ct-row[data-changed] :is([data-stat-status], .ct-actions, .ct-ports) {
     animation: fade-in var(--duration-base) var(--ease-out);
 }

@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activityDescription } from '../js/activity.js';
-import { containerMatches, groupByProject, isFailing } from '../js/containers.js';
+import { containerMatches, groupByProject, isFailing, matchesQuickFilter } from '../js/containers.js';
 import { formatAge, formatDay } from '../js/format.js';
 import { findMatches, levelMatches, lineLevel, splitLines } from '../js/logs.js';
 import { formatSpan, historyWindow, sparkPaths } from '../js/sparkline.js';
@@ -29,6 +29,36 @@ test('containers are grouped by project, running first, loose containers last', 
             [null, ['portainer']],
         ],
     );
+});
+
+test('favourites form a first group, and the sort applies inside each group', () => {
+    const big = { ...web, name: 'shop-big', ramUsage: 900 };
+    const small = { ...web, name: 'shop-a', ramUsage: 100 };
+    const groups = groupByProject([lone, db, blog, big, small], {
+        favorites: new Set(['portainer', 'blog-1']),
+        sort: 'ram',
+    });
+    assert.deepEqual(
+        groups.map((g) => [g.project, g.containers.map((c) => c.name)]),
+        [
+            ['Favoris', ['blog-1', 'portainer']],
+            ['shop', ['shop-big', 'shop-a', 'shop-db-1']],
+        ],
+    );
+    assert.deepEqual(
+        groupByProject([web, db, small], { sort: 'name' })[0].containers.map((c) => c.name),
+        ['shop-a', 'shop-db-1', 'shop-web-1'],
+    );
+});
+
+test('quick filters: running, stopped, update available, unhealthy', () => {
+    const sick = { ...web, status: 'Up 3 hours (unhealthy)' };
+    const fine = { ...web, status: 'Up 3 hours (healthy)', updateAvailable: true };
+    assert.ok(matchesQuickFilter(db, 'all'));
+    assert.ok(matchesQuickFilter(web, 'running') && !matchesQuickFilter(db, 'running'));
+    assert.ok(matchesQuickFilter(db, 'stopped') && !matchesQuickFilter(web, 'stopped'));
+    assert.ok(matchesQuickFilter(fine, 'update') && !matchesQuickFilter(sick, 'update'));
+    assert.ok(matchesQuickFilter(sick, 'unhealthy') && !matchesQuickFilter(fine, 'unhealthy'));
 });
 
 test('log chunks are split into lines, keeping an unfinished one for later', () => {
