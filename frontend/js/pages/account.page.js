@@ -13,7 +13,6 @@ import { openConfirmationModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { describeDevice } from '../device.js';
 import { formatDay, formatTime } from '../format.js';
-import { applyTheme } from '../theme.js';
 
 showHttpsWarning();
 
@@ -214,18 +213,38 @@ class AccountPage {
         $('revoke-other-sessions').hidden = !sessions.some((s) => !s.current);
     }
 
+    // theme.js (in <head>) applies both settings; this only stores them and shows them.
     initDisplay() {
+        const choice = $('theme-choice');
         const toggle = $('absolute-dark-toggle');
-        toggle.setAttribute(
-            'aria-checked',
-            String(localStorage.getItem('absolute_dark_mode') === 'true'),
-        );
-        toggle.addEventListener('click', () => {
-            const on = toggle.getAttribute('aria-checked') !== 'true';
-            toggle.setAttribute('aria-checked', String(on));
-            localStorage.setItem('absolute_dark_mode', String(on));
-            applyTheme();
+        const show = () => {
+            for (const button of choice.querySelectorAll('button')) {
+                button.setAttribute(
+                    'aria-pressed',
+                    String(button.dataset.value === localStorage.getItem('theme')),
+                );
+            }
+            toggle.setAttribute(
+                'aria-checked',
+                String(localStorage.getItem('absolute_dark_mode') === 'true'),
+            );
+            // Black only replaces the dark background.
+            toggle.disabled = document.documentElement.dataset.theme === 'light';
+        };
+        const save = (key, value) => {
+            localStorage.setItem(key, value);
+            dispatchEvent(new Event('themechange'));
+            show();
+        };
+        choice.addEventListener('click', (e) => {
+            const button = e.target.closest('button[data-value]');
+            if (button) save('theme', button.dataset.value);
         });
+        toggle.addEventListener('click', () =>
+            save('absolute_dark_mode', String(toggle.getAttribute('aria-checked') !== 'true')),
+        );
+        matchMedia('(prefers-color-scheme: dark)').addEventListener('change', show);
+        show();
     }
 
     // --- Users (administrators only) ---

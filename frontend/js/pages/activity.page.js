@@ -1,9 +1,9 @@
-import '../theme.js';
 import { activityDescription } from '../activity.js';
 import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
+import { initPullToRefresh } from '../components/pull-refresh.js';
 import { showToast } from '../components/toast.js';
 import { formatDay, formatTime } from '../format.js';
 
@@ -29,6 +29,7 @@ class ActivityPage {
         initHeader();
         this.more.addEventListener('click', () => this.load());
         this.load();
+        initPullToRefresh(() => this.load({ reset: true }));
         fetchUserProfile()
             .then(setHeaderUser)
             .catch((error) => {
@@ -39,11 +40,13 @@ class ActivityPage {
             });
     }
 
-    async load() {
+    /** The next page, or with `reset` the newest entries in place of the list. */
+    async load({ reset = false } = {}) {
+        const before = reset ? null : this.lastId;
         this.more.disabled = true;
         let entries;
         try {
-            const query = this.lastId ? `?before=${this.lastId}` : '';
+            const query = before ? `?before=${before}` : '';
             entries = await apiJson(`/api/activity${query}`);
         } catch (error) {
             console.error('Activity load failed:', error);
@@ -51,7 +54,12 @@ class ActivityPage {
             this.more.disabled = false;
             return;
         }
-        if (!this.lastId && entries.length === 0) {
+        if (reset) {
+            this.list.replaceChildren();
+            this.currentDay = null;
+            this.lastId = null;
+        }
+        if (!before && entries.length === 0) {
             this.list.append(
                 element(
                     'p',

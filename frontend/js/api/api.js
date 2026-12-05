@@ -9,9 +9,11 @@ export async function apiJson(path, { method = 'GET', body } = {}) {
     });
     const data = await res.json().catch(() => ({}));
     if (!res.ok) {
-        throw new Error(
+        const error = new Error(
             res.status === 401 ? 'Session expirée' : data.message || `HTTP ${res.status}`,
         );
+        error.status = res.status;
+        throw error;
     }
     return data;
 }

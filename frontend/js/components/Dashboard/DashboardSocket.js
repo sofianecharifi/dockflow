@@ -1,4 +1,8 @@
 import { fetchUserProfile, getToken } from '../../auth.store.js';
+import { setReachable } from '../offline.js';
+
+// A blip (server restart, network switch) recovers on its own; only a longer gap is shown.
+const OFFLINE_DELAY_MS = 4000;
 
 /** The dashboard's live connection: host stats, container states and logs. */
 export class DashboardSocket {
@@ -25,15 +29,23 @@ export class DashboardSocket {
         this.socket.on('connect_error', (err) => {
             // The access token expired or was revoked: get a fresh one and try again.
             if (err.message === 'Authentication error') this.reauthenticate();
-            else console.error('WebSocket:', err.message);
+            else {
+                console.error('WebSocket:', err.message);
+                this.waitOffline();
+            }
         });
         // The server cuts a user's connections when their account changes (role, password,
         // deletion). A session that is still valid reconnects with a fresh token.
         this.socket.on('disconnect', (reason) => {
             if (reason === 'io server disconnect') this.reauthenticate();
+            // Lost, not closed on purpose (hidden tab): Socket.IO retries on its own.
+            else if (reason !== 'io client disconnect') this.waitOffline();
         });
         this.socket.on('connect', () => {
             this.failures = 0;
+            clearTimeout(this.offlineTimer);
+            this.offlineTimer = null;
+            setReachable(true);
         });
         this.socket.on('system-recent', (samples) => this.hostPanel.seed(samples));
         this.socket.on('system-stats', (stats) => this.hostPanel.update(stats));
@@ -64,6 +76,10 @@ export class DashboardSocket {
             // Consecutive failed re-authentications; reset by a successful connection.
             this.failures = 0;
         }
+    }
+
+    waitOffline() {
+        this.offlineTimer ??= setTimeout(() => setReachable(false), OFFLINE_DELAY_MS);
     }
 
     watchVisibility() {

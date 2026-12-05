@@ -5,7 +5,7 @@ A small web dashboard to manage the Docker containers of one host:
 - see their state and memory use, grouped by Docker Compose project;
 - start / stop / restart / remove them, and pull a new image and recreate them, with a badge
   when the registry publishes a newer image;
-- read their logs live, search them, or show only errors;
+- read their logs live, search them, or show only errors or warnings;
 - open a shell in a running container (admins);
 - follow host CPU, memory and disk over the last 2 minutes or 24 hours;
 - see what Docker stores on disk and clean up unused images, volumes and build cache;

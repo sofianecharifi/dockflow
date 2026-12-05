@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#0f172a">
     <title>Conteneurs – DockFlow</title>
     <link href="./css/output.css" rel="stylesheet">
+    <script src="./js/theme.js"></script>
     <script src="./js/page-transition.js"></script>
     <link href="./css/xterm.css" rel="stylesheet">
 </head>
@@ -104,12 +105,24 @@
                 <input type="search" id="container-search-input" class="input h-8 min-w-[12rem] flex-1 sm:w-56 sm:flex-none"
                     placeholder="Nom, image ou projet" aria-label="Filtrer par nom, image ou projet"
                     aria-keyshortcuts="/" autocomplete="off">
-                <div id="filter-btn-group" class="segmented w-full sm:w-auto" role="group" aria-label="Afficher">
-                    <button type="button" data-filter="all" aria-pressed="true">Tous</button>
-                    <button type="button" data-filter="running" aria-pressed="false">Actifs</button>
-                    <button type="button" data-filter="stopped" aria-pressed="false">Arrêtés</button>
-                </div>
+                <button type="button" id="select-mode-btn" class="btn btn-secondary btn-sm h-8 md:hidden" aria-pressed="false" data-admin>Sélectionner</button>
+                <select id="container-sort" class="input h-8 w-auto py-0" aria-label="Trier par">
+                    <option value="state">Actifs d’abord</option>
+                    <option value="name">Nom</option>
+                    <option value="ram">Mémoire</option>
+                </select>
+                <button type="button" id="density-toggle" class="btn btn-ghost btn-sm btn-icon hidden md:inline-flex"
+                    aria-pressed="false" aria-label="Vue compacte" title="Vue compacte">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 6h16M4 10h16M4 14h16M4 18h16"/></svg>
+                </button>
             </div>
+        </div>
+        <div id="filter-btn-group" class="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Afficher">
+            <button type="button" class="chip" data-filter="all" aria-pressed="true">Tous</button>
+            <button type="button" class="chip" data-filter="running" aria-pressed="false">En marche</button>
+            <button type="button" class="chip" data-filter="stopped" aria-pressed="false">Arrêtés</button>
+            <button type="button" class="chip" data-filter="update" aria-pressed="false">Mise à jour dispo</button>
+            <button type="button" class="chip" data-filter="unhealthy" aria-pressed="false">Malsains</button>
         </div>
 
         <div class="overflow-hidden rounded-lg border border-line">
@@ -157,6 +170,17 @@
                 </li>
             </ul>
         </div>
+
+        <!-- Actions on the ticked containers; it sticks to the bottom of the screen while the list scrolls. -->
+        <div id="bulk-bar" class="bulk-bar" role="region" aria-label="Actions sur la sélection" data-admin hidden>
+            <p class="num flex-1 text-sm font-medium md:flex-none" data-bulk-count aria-live="polite"></p>
+            <button type="button" class="btn btn-ghost btn-sm md:order-last md:ml-auto" data-bulk-clear>Tout désélectionner</button>
+            <div class="grid w-full grid-cols-3 gap-2 md:flex md:w-auto">
+                <button type="button" class="btn btn-secondary btn-sm" data-bulk="start">Démarrer</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bulk="stop">Arrêter</button>
+                <button type="button" class="btn btn-secondary btn-sm" data-bulk="restart">Redémarrer</button>
+            </div>
+        </div>
     </main>
 
     <dialog id="container-panel" class="drawer" aria-labelledby="panel-name">
@@ -191,20 +215,42 @@
                 </button>
             </div>
         </div>
-        <div class="flex flex-wrap items-center gap-2 border-b border-line px-4 py-2">
-            <input type="search" id="logs-search" class="input h-8 min-w-0 flex-1 sm:max-w-xs" placeholder="Rechercher dans les logs"
-                aria-label="Rechercher dans les logs" autocomplete="off">
-            <label class="flex cursor-pointer items-center gap-2 text-sm text-muted">
-                <button id="logs-errors-only" type="button" role="switch" aria-checked="false" class="switch switch-sm"></button>
-                Erreurs seulement
-            </label>
-            <p id="logs-count" class="num ml-auto text-xs text-faint" aria-live="polite"></p>
+        <div class="flex flex-wrap items-center gap-x-3 gap-y-2 border-b border-line px-4 py-2">
+            <div class="flex min-w-0 flex-1 basis-56 items-center gap-1 sm:max-w-sm">
+                <input type="search" id="logs-search" class="input h-8 min-w-0 flex-1" placeholder="Rechercher dans les logs"
+                    aria-label="Rechercher dans les logs" aria-keyshortcuts="Enter Shift+Enter Escape" autocomplete="off">
+                <p id="logs-count" class="num w-14 shrink-0 text-center text-xs text-faint" aria-live="polite"></p>
+                <button id="logs-prev" type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Résultat précédent" title="Résultat précédent (Maj+Entrée)" disabled>
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m18 15-6-6-6 6" />
+                    </svg>
+                </button>
+                <button id="logs-next" type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Résultat suivant" title="Résultat suivant (Entrée)" disabled>
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="m6 9 6 6 6-6" />
+                    </svg>
+                </button>
+            </div>
+            <div class="flex items-center gap-1">
+                <div id="logs-level" class="segmented logs-level" role="group" aria-label="Niveau affiché">
+                    <button type="button" data-level="all" aria-pressed="true">Tout</button>
+                    <button type="button" data-level="error" aria-pressed="false">Erreurs</button>
+                    <button type="button" data-level="warn" aria-pressed="false">Avertissements</button>
+                </div>
+                <button id="logs-wrap" type="button" class="btn btn-ghost btn-sm btn-icon btn-toggle" aria-pressed="true" aria-label="Retour à la ligne" title="Retour à la ligne">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <path d="M3 6h18M3 12h15a3 3 0 0 1 0 6h-4m0 0 2-2m-2 2 2 2M3 18h7" />
+                    </svg>
+                </button>
+                <button id="logs-smaller" type="button" class="btn btn-ghost btn-sm btn-icon text-xs" aria-label="Réduire le texte" title="Réduire le texte">A−</button>
+                <button id="logs-bigger" type="button" class="btn btn-ghost btn-sm btn-icon" aria-label="Agrandir le texte" title="Agrandir le texte">A+</button>
+            </div>
         </div>
-        <div id="logs-scroll-container" class="relative h-[65vh] overflow-y-auto bg-sunken px-4 py-3">
-            <pre id="logs-stream" class="whitespace-pre-wrap break-all font-mono text-xs leading-relaxed"></pre>
-            <button id="logs-scroll-bottom-btn" type="button" class="btn btn-secondary btn-sm sticky bottom-0 ml-auto bg-panel" hidden>
-                Aller à la fin
-            </button>
+        <div class="relative">
+            <div id="logs-scroll-container" class="h-[65vh] overflow-auto bg-sunken px-4 py-3">
+                <pre id="logs-stream" class="logs-stream font-mono leading-relaxed"></pre>
+            </div>
+            <button id="logs-scroll-bottom-btn" type="button" class="btn btn-secondary btn-sm num absolute bottom-3 left-1/2 -translate-x-1/2 bg-panel" hidden></button>
         </div>
     </dialog>
 
@@ -228,7 +274,7 @@
             <p id="terminal-unlock-error" class="field-error mt-2" role="alert" hidden></p>
             <button type="submit" class="btn btn-primary mt-5 w-full">Ouvrir le terminal</button>
         </form>
-        <div id="terminal-screen" class="terminal-screen h-[65vh] bg-sunken p-2"></div>
+        <div id="terminal-screen" class="terminal-screen h-[65vh] p-2"></div>
     </dialog>
 
     <dialog id="confirmation-modal" class="dialog" aria-labelledby="confirmation-title">
@@ -242,6 +288,29 @@
             <div class="mt-6 flex justify-end gap-2">
                 <button id="confirmation-cancel-btn" value="cancel" class="btn btn-secondary">Annuler</button>
                 <button id="confirmation-confirm-btn" value="confirm" class="btn btn-primary">Confirmer</button>
+            </div>
+        </form>
+    </dialog>
+
+    <dialog id="shortcuts-dialog" class="dialog" aria-labelledby="shortcuts-title">
+        <form method="dialog" class="p-5">
+            <div class="flex items-center justify-between gap-3">
+                <h2 id="shortcuts-title" class="text-base font-semibold">Raccourcis clavier</h2>
+                <kbd>Échap</kbd>
+            </div>
+            <dl class="shortcut-list mt-4 text-sm">
+                <dt><kbd>j</kbd> <kbd>↓</kbd></dt><dd>Conteneur suivant</dd>
+                <dt><kbd>k</kbd> <kbd>↑</kbd></dt><dd>Conteneur précédent</dd>
+                <dt><kbd>Entrée</kbd></dt><dd>Ouvrir le conteneur</dd>
+                <dt><kbd>l</kbd></dt><dd>Voir ses logs</dd>
+                <dt data-admin><kbd>r</kbd></dt><dd data-admin>Le redémarrer</dd>
+                <dt data-admin><kbd>x</kbd></dt><dd data-admin>Le sélectionner</dd>
+                <dt><kbd>/</kbd></dt><dd>Rechercher dans la liste</dd>
+                <dt><kbd data-shortcut-label>Ctrl K</kbd></dt><dd>Aller à un conteneur ou une page</dd>
+                <dt><kbd>?</kbd></dt><dd>Afficher cette aide</dd>
+            </dl>
+            <div class="mt-6 flex justify-end">
+                <button class="btn btn-secondary">Fermer</button>
             </div>
         </form>
     </dialog>

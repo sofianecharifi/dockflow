@@ -1,22 +1,53 @@
 import { getContainers } from '../../api/containers.api.js';
-import { containerMatches, groupByProject } from '../../containers.js';
+import {
+    bulkTargets,
+    containerMatches,
+    FAVORITES_GROUP,
+    groupByProject,
+    isFailing,
+    matchesQuickFilter,
+} from '../../containers.js';
 import { describeStatus, formatBytes } from '../../format.js';
 import { createContainerRow, createEmptyRow, createGroupRow, setGroupCount } from '../row.js';
+import { showFailingCount } from './tab-status.js';
 
 const COLLAPSED_KEY = 'dockflow_collapsed_projects';
+// Favourites are kept by name: Compose gives a recreated container a new id, not a new name.
+const FAVORITES_KEY = 'dockflow_favorite_containers';
+const FILTER_KEY = 'dockflow_container_filter';
+const SORT_KEY = 'dockflow_container_sort';
+const DENSITY_KEY = 'dockflow_container_density';
+
+/** A list saved in localStorage; anything else (edited by hand, older format) reads as empty. */
+function storedList(key) {
+    try {
+        const value = JSON.parse(localStorage.getItem(key));
+        return Array.isArray(value) ? value : [];
+    } catch {
+        return [];
+    }
+}
 
 export class ContainerGrid {
     constructor() {
         this.allContainers = [];
         this.latestStats = null;
         this.currentSearchTerm = '';
-        this.currentFilter = 'all';
-        this.collapsed = new Set(JSON.parse(localStorage.getItem(COLLAPSED_KEY) || '[]'));
+        this.currentFilter = localStorage.getItem(FILTER_KEY) || 'all';
+        this.currentSort = localStorage.getItem(SORT_KEY) || 'state';
+        this.collapsed = new Set(storedList(COLLAPSED_KEY));
+        this.favorites = new Set(storedList(FAVORITES_KEY));
 
         this.grid = document.getElementById('containers-grid');
         this.summary = document.getElementById('containers-summary');
         this.searchInput = document.getElementById('container-search-input');
         this.filterGroup = document.getElementById('filter-btn-group');
+        this.sortSelect = document.getElementById('container-sort');
+        this.densityToggle = document.getElementById('density-toggle');
+        // Ids of the containers ticked for a bulk action.
+        this.selected = new Set();
+        this.bulkBar = document.getElementById('bulk-bar');
+        this.selectMode = document.getElementById('select-mode-btn');
 
         this.initEvents();
     }
@@ -27,13 +58,23 @@ export class ContainerGrid {
             this.applyFilters();
         });
 
-        // "/" jumps to the search box, as on most developer tools.
-        document.addEventListener('keydown', (event) => {
-            const typing = event.target.closest?.('input, textarea, [contenteditable], .xterm');
-            if (event.key === '/' && !typing && !document.querySelector('dialog[open]')) {
-                event.preventDefault();
-                this.searchInput?.focus();
-            }
+        this.grid?.addEventListener('change', (e) => {
+            const box = e.target.closest('input[data-select]');
+            if (box) this.setSelected(box.dataset.select, box.checked);
+        });
+        this.bulkBar
+            ?.querySelector('[data-bulk-clear]')
+            .addEventListener('click', () => this.clearSelection());
+        // On a phone, checkboxes only show in this mode, where a tap on a row ticks it.
+        this.selectMode?.addEventListener('click', () => {
+            const on = this.selectMode.getAttribute('aria-pressed') !== 'true';
+            this.setSelectMode(on);
+            if (!on) this.clearSelection();
+        });
+        // The mode and its button are phone-only: a rotation to a wide screen leaves it, keeping
+        // the ticked containers (the desktop shows their checkboxes anyway).
+        window.matchMedia('(min-width: 768px)').addEventListener('change', (e) => {
+            if (e.matches) this.setSelectMode(false);
         });
 
         this.filterGroup?.addEventListener('click', (e) => {
@@ -43,10 +84,49 @@ export class ContainerGrid {
                 other.setAttribute('aria-pressed', String(other === button));
             }
             this.currentFilter = button.dataset.filter;
+            localStorage.setItem(FILTER_KEY, this.currentFilter);
             this.applyFilters();
+        });
+        for (const button of this.filterGroup?.querySelectorAll('button') ?? []) {
+            button.setAttribute(
+                'aria-pressed',
+                String(button.dataset.filter === this.currentFilter),
+            );
+        }
+
+        if (this.sortSelect) {
+            this.sortSelect.value = this.currentSort;
+            this.sortSelect.addEventListener('change', () => {
+                this.currentSort = this.sortSelect.value;
+                localStorage.setItem(SORT_KEY, this.currentSort);
+                if (this.loaded) this.renderAnimated();
+            });
+        }
+
+        const setDensity = (compact) => {
+            this.densityToggle?.setAttribute('aria-pressed', String(compact));
+            this.grid?.toggleAttribute('data-compact', compact);
+        };
+        setDensity(localStorage.getItem(DENSITY_KEY) === 'compact');
+        this.densityToggle?.addEventListener('click', () => {
+            const compact = this.densityToggle.getAttribute('aria-pressed') !== 'true';
+            localStorage.setItem(DENSITY_KEY, compact ? 'compact' : 'comfortable');
+            setDensity(compact);
         });
 
         this.grid?.addEventListener('click', (e) => {
+            const star = e.target.closest('button[data-favorite]');
+            if (star) {
+                const name = star.dataset.favorite;
+                if (this.favorites.has(name)) this.favorites.delete(name);
+                else this.favorites.add(name);
+                localStorage.setItem(FAVORITES_KEY, JSON.stringify([...this.favorites]));
+                // The row is rebuilt in its new place: keep the keyboard on its star.
+                this.renderAnimated().then(() =>
+                    this.grid.querySelector(`button[data-favorite="${CSS.escape(name)}"]`)?.focus(),
+                );
+                return;
+            }
             const toggle = e.target.closest('button[data-toggle-group]');
             if (!toggle) return;
             const project = toggle.dataset.toggleGroup;
@@ -88,14 +168,23 @@ export class ContainerGrid {
 
     renderGrid() {
         if (!this.grid) return;
-        const groups = groupByProject([...this.allContainers]);
+        // The REST list has no memory figures: sorting by memory waits for a stats push.
+        this.sortedWithStats = this.allContainers.some((c) => c.ramUsage !== undefined);
+        const groups = groupByProject([...this.allContainers], {
+            favorites: this.favorites,
+            sort: this.currentSort,
+        });
         // Without any Compose project, a single header would only add noise.
         const showHeaders = groups.some((group) => group.project !== null);
         const nodes = [];
         for (const { project, containers } of groups) {
             if (showHeaders) nodes.push(createGroupRow(project, this.collapsed.has(project ?? '')));
             for (const container of containers) {
-                const row = createContainerRow(container);
+                const row = createContainerRow(container, {
+                    favorite: this.favorites.has(container.name),
+                    selected: this.selected.has(container.id),
+                });
+                if (project === FAVORITES_GROUP) row.dataset.project = FAVORITES_GROUP;
                 // Stats pushed before this render (socket faster than the REST call) are not lost.
                 const stats = this.latestStats?.get(container.id);
                 if (stats) this.fillStats(row, stats);
@@ -122,10 +211,68 @@ export class ContainerGrid {
         // Keep the open container highlighted across re-renders.
         if (this.panel?.currentId) this.panel.markRow(this.panel.currentId);
         this.updateSummary();
+        // Containers that are gone leave the selection.
+        for (const id of this.selected) {
+            if (!this.allContainers.some((c) => c.id === id)) this.selected.delete(id);
+        }
+        this.updateSelection();
         this.applyFilters(true);
     }
 
+    /** Re-renders with rows moving to their new places. Never under a dialog (snapshots would paint over it). */
+    renderAnimated() {
+        const animate =
+            document.startViewTransition &&
+            !document.querySelector('dialog[open]') &&
+            !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
+            this.grid.querySelector('.ct-row');
+        if (!animate) {
+            this.renderGrid();
+            return Promise.resolve();
+        }
+        const transition = document.startViewTransition(() => this.renderGrid());
+        transition.ready.catch(() => {});
+        return transition.updateCallbackDone;
+    }
+
+    setSelectMode(on) {
+        if (!this.selectMode) return;
+        this.selectMode.setAttribute('aria-pressed', String(on));
+        this.selectMode.textContent = on ? 'Terminer' : 'Sélectionner';
+        this.grid.toggleAttribute('data-selecting', on);
+    }
+
+    isSelecting() {
+        return this.grid.hasAttribute('data-selecting');
+    }
+
+    setSelected(id, selected) {
+        if (selected) this.selected.add(id);
+        else this.selected.delete(id);
+        const box = this.grid.querySelector(`input[data-select="${id}"]`);
+        if (box) box.checked = selected;
+        this.updateSelection();
+    }
+
+    clearSelection() {
+        for (const id of [...this.selected]) this.setSelected(id, false);
+    }
+
+    /** Shows the bulk bar while something is selected, each action enabled if it applies. */
+    updateSelection() {
+        if (!this.bulkBar) return;
+        const count = this.selected.size;
+        this.bulkBar.hidden = count === 0;
+        this.bulkBar.querySelector('[data-bulk-count]').textContent =
+            `${count} sélectionné${count > 1 ? 's' : ''}`;
+        for (const button of this.bulkBar.querySelectorAll('button[data-bulk]')) {
+            button.disabled = !bulkTargets(this.allContainers, this.selected, button.dataset.bulk)
+                .length;
+        }
+    }
+
     updateSummary() {
+        showFailingCount(this.allContainers.filter(isFailing).length);
         if (!this.summary) return;
         const total = this.allContainers.length;
         const running = this.allContainers.filter((c) => c.state === 'running').length;
@@ -160,12 +307,9 @@ export class ContainerGrid {
     }
 
     matchesFilters(container) {
-        const isRunning = container.state === 'running';
         return (
             containerMatches(container, this.currentSearchTerm) &&
-            (this.currentFilter === 'all' ||
-                (this.currentFilter === 'running' && isRunning) ||
-                (this.currentFilter === 'stopped' && !isRunning))
+            matchesQuickFilter(container, this.currentFilter)
         );
     }
 
@@ -230,15 +374,8 @@ export class ContainerGrid {
             this.loaded = true;
             for (const container of removed) this.panel?.removed(container.id);
             // A container created or removed is rare and worth showing: rows make room or
-            // close the gap. Never under a dialog (snapshots would paint over it).
-            const animate =
-                document.startViewTransition &&
-                !document.querySelector('dialog[open]') &&
-                !window.matchMedia('(prefers-reduced-motion: reduce)').matches &&
-                this.grid.querySelector('.ct-row');
-            if (animate)
-                document.startViewTransition(() => this.renderGrid()).ready.catch(() => {});
-            else this.renderGrid();
+            // close the gap.
+            this.renderAnimated();
             return;
         }
 
@@ -258,8 +395,12 @@ export class ContainerGrid {
             if (!row) continue;
             if (row.dataset.currentState !== container.state) {
                 // Running and stopped rows offer different actions: rebuild the row.
-                const newRow = createContainerRow(container);
+                const newRow = createContainerRow(container, {
+                    favorite: this.favorites.has(container.name),
+                    selected: this.selected.has(container.id),
+                });
                 newRow.hidden = row.hidden;
+                newRow.dataset.project = row.dataset.project;
                 newRow.dataset.changed = '';
                 row.replaceWith(newRow);
                 row = newRow;
@@ -267,8 +408,15 @@ export class ContainerGrid {
             this.fillStats(row, container);
             this.panel?.update(this.allContainers[index]);
         }
-        if (changed) {
+        // A health check failing changes the status, not the state.
+        showFailingCount(this.allContainers.filter(isFailing).length);
+        // Rows are not re-sorted on every push (they would jump every 2 s), only once the
+        // memory figures exist.
+        if (this.currentSort === 'ram' && !this.sortedWithStats) {
+            this.renderGrid();
+        } else if (changed) {
             this.updateSummary();
+            this.updateSelection();
             // Live data does not animate: a container stuck in a restart loop changes state
             // on almost every push, which would start a view transition every few seconds.
             this.applyFilters(true);

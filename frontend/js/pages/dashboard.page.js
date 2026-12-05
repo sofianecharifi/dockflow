@@ -1,14 +1,17 @@
-import '../theme.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { ContainerActions } from '../components/Dashboard/ContainerActions.js';
 import { ContainerGrid } from '../components/Dashboard/ContainerGrid.js';
 import { ContainerPanel } from '../components/Dashboard/ContainerPanel.js';
 import { DashboardSocket } from '../components/Dashboard/DashboardSocket.js';
 import { HostPanel } from '../components/Dashboard/HostPanel.js';
+import { initShortcuts } from '../components/Dashboard/KeyboardShortcuts.js';
 import { LogsView } from '../components/Dashboard/LogsView.js';
 import { TerminalDialog } from '../components/Dashboard/TerminalDialog.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
+import { watchConnection } from '../components/offline.js';
+import { initPullToRefresh } from '../components/pull-refresh.js';
+import { initRowSwipe } from '../components/row-swipe.js';
 
 showHttpsWarning();
 
@@ -39,6 +42,10 @@ async function start() {
         return;
     }
     initHeader();
+    watchConnection([
+        document.querySelector('[aria-labelledby="host-name"]'),
+        document.querySelector('main'),
+    ]);
 
     const grid = new ContainerGrid();
     const panel = new ContainerPanel();
@@ -55,11 +62,16 @@ async function start() {
         isBusy: () => terminal.isOpen || document.getElementById('logs-modal')?.open,
         onUser: applyUser,
     });
-    new ContainerActions({ grid, getSocket, logsView, terminal, panel });
+    const actions = new ContainerActions({ grid, getSocket, logsView, terminal, panel });
+    initShortcuts({ grid, actions });
+    initRowSwipe(document.getElementById('containers-grid'));
+    initPullToRefresh(() => grid.fetchAndRender());
 
     try {
         socket.connect();
-        await grid.fetchAndRender();
+        // The profile comes with the list: admin-only controls must not work before the role is known.
+        const [, user] = await Promise.all([grid.fetchAndRender(), fetchUserProfile()]);
+        applyUser(user);
         // index.html#container=<id or name>: sent here by the palette from another page.
         const linked = decodeURIComponent(
             window.location.hash.match(/^#container=(.+)$/)?.[1] ?? '',
@@ -69,7 +81,6 @@ async function start() {
                 new CustomEvent('dockflow:open-container', { detail: { id: linked } }),
             );
         }
-        applyUser(await fetchUserProfile());
     } catch (error) {
         console.error('Dashboard initialisation failed:', error);
         if (error.message === 'Session expirée') {

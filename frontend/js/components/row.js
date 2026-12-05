@@ -57,8 +57,10 @@ export function createPorts(ports, { limit = Number.POSITIVE_INFINITY, compact =
 /**
  * One container as a list row. The row opens the container's panel; its buttons keep their own
  * action. The stat cells (data-stat-*) are filled by ContainerGrid.fillStats on each stats push.
+ * `favorite` fills the star that pins the row to the top of the list; `selected` ticks its
+ * checkbox for the bulk actions.
  */
-export function createContainerRow(container) {
+export function createContainerRow(container, { favorite = false, selected = false } = {}) {
     const isRunning = container.state === 'running';
     const { text, tone } = describeStatus(container.state, container.status);
 
@@ -87,7 +89,25 @@ export function createContainerRow(container) {
     badge.hidden = container.updateAvailable !== true;
     image.append(element('span', 'truncate font-mono', container.image), badge);
     titles.append(open, image);
-    name.append(dot, titles);
+    // No data-action: pinning is kept on this device, read-only accounts can use it too.
+    const star = element('button', 'star btn btn-ghost btn-sm btn-icon ml-auto shrink-0');
+    star.type = 'button';
+    star.dataset.favorite = container.name || '';
+    star.setAttribute('aria-pressed', String(favorite));
+    star.setAttribute('aria-label', `Épingler ${container.name} en haut de la liste`);
+    star.title = 'Épingler en haut de la liste';
+    star.innerHTML =
+        '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1 6.2-5.5-2.9-5.5 2.9 1-6.2L3 9.6l6.2-.9z"/></svg>';
+    // Selection for the bulk actions, which are all for administrators.
+    const check = element('label', 'ct-check');
+    check.dataset.admin = '';
+    const box = element('input');
+    box.type = 'checkbox';
+    box.checked = selected;
+    box.dataset.select = container.id;
+    box.setAttribute('aria-label', `Sélectionner ${container.name}`);
+    check.append(box);
+    name.append(check, dot, titles, star);
 
     const status = element('p', 'ct-status status truncate text-[0.8125rem] text-muted', text);
     status.dataset.tone = tone;

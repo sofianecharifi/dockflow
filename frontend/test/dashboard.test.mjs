@@ -1,9 +1,9 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activityDescription } from '../js/activity.js';
-import { containerMatches, groupByProject } from '../js/containers.js';
+import { containerMatches, groupByProject, isFailing, matchesQuickFilter } from '../js/containers.js';
 import { formatAge, formatDay } from '../js/format.js';
-import { isErrorLine, lineMatches, splitLines } from '../js/logs.js';
+import { findMatches, levelMatches, lineLevel, splitLines } from '../js/logs.js';
 import { formatSpan, historyWindow, sparkPaths } from '../js/sparkline.js';
 
 const web = { name: 'shop-web-1', image: 'nginx:1.27', project: 'shop', state: 'running' };
@@ -31,18 +31,60 @@ test('containers are grouped by project, running first, loose containers last', 
     );
 });
 
+test('favourites form a first group, and the sort applies inside each group', () => {
+    const big = { ...web, name: 'shop-big', ramUsage: 900 };
+    const small = { ...web, name: 'shop-a', ramUsage: 100 };
+    const groups = groupByProject([lone, db, blog, big, small], {
+        favorites: new Set(['portainer', 'blog-1']),
+        sort: 'ram',
+    });
+    assert.deepEqual(
+        groups.map((g) => [g.project, g.containers.map((c) => c.name)]),
+        [
+            ['Favoris', ['blog-1', 'portainer']],
+            ['shop', ['shop-big', 'shop-a', 'shop-db-1']],
+        ],
+    );
+    assert.deepEqual(
+        groupByProject([web, db, small], { sort: 'name' })[0].containers.map((c) => c.name),
+        ['shop-a', 'shop-db-1', 'shop-web-1'],
+    );
+});
+
+test('quick filters: running, stopped, update available, unhealthy', () => {
+    const sick = { ...web, status: 'Up 3 hours (unhealthy)' };
+    const fine = { ...web, status: 'Up 3 hours (healthy)', updateAvailable: true };
+    assert.ok(matchesQuickFilter(db, 'all'));
+    assert.ok(matchesQuickFilter(web, 'running') && !matchesQuickFilter(db, 'running'));
+    assert.ok(matchesQuickFilter(db, 'stopped') && !matchesQuickFilter(web, 'stopped'));
+    assert.ok(matchesQuickFilter(fine, 'update') && !matchesQuickFilter(sick, 'update'));
+    assert.ok(matchesQuickFilter(sick, 'unhealthy') && !matchesQuickFilter(fine, 'unhealthy'));
+});
+
 test('log chunks are split into lines, keeping an unfinished one for later', () => {
     assert.deepEqual(splitLines('a\r\nb\nhalf'), { lines: ['a', 'b'], rest: 'half' });
     assert.deepEqual(splitLines('done\n'), { lines: ['done'], rest: '' });
 });
 
-test('log filters: search text and errors only', () => {
-    assert.ok(isErrorLine('anything', 'stderr'));
-    assert.ok(isErrorLine('2026-12-05 ERROR db down', 'stdout'));
-    assert.ok(!isErrorLine('INFO terror movie', 'stdout'));
-    assert.ok(lineMatches('GET /api 200', 'stdout', { query: 'api' }));
-    assert.ok(!lineMatches('GET /api 200', 'stdout', { query: 'api', errorsOnly: true }));
-    assert.ok(lineMatches('Traceback (most recent call last)', 'stdout', { errorsOnly: true }));
+test('log levels: the first marker wins, stderr counts as an error', () => {
+    assert.equal(lineLevel('anything', 'stderr'), 'error');
+    assert.equal(lineLevel('2026-12-05 ERROR db down', 'stdout'), 'error');
+    assert.equal(lineLevel('{"level":"error","msg":"x"}', 'stdout'), 'error');
+    assert.equal(lineLevel('panic: runtime error', 'stdout'), 'error');
+    assert.equal(lineLevel('Traceback (most recent call last)', 'stdout'), 'error');
+    assert.equal(lineLevel('[warning] disk at 91%', 'stdout'), 'warn');
+    assert.equal(lineLevel('WARN retry after error', 'stdout'), 'warn');
+    assert.equal(lineLevel('WARN slow 5', 'stderr'), 'warn');
+    assert.equal(lineLevel('INFO terror movie, warnings: 0', 'stdout'), '');
+    assert.ok(levelMatches('', 'all'));
+    assert.ok(levelMatches('warn', 'warn'));
+    assert.ok(!levelMatches('error', 'warn'));
+});
+
+test('log search finds every occurrence, case-insensitively', () => {
+    assert.deepEqual(findMatches('Api GET /api/x', 'API'), [0, 9]);
+    assert.deepEqual(findMatches('aaaa', 'aa'), [0, 2]);
+    assert.deepEqual(findMatches('abc', ''), []);
 });
 
 test('journal entries read as a sentence, removals in red', () => {
@@ -137,7 +179,7 @@ test('resources charts: round axis tops, clock-aligned ticks, nearest sample, br
     assert.equal(niceCeil(2.5e9), 2.5e9);
     assert.equal(niceCeil(260e6), 500e6);
 
-    const hour = timeTicks(1000 * 900 + 60, 1000 * 900 + 3660, '1h');
+    const hour = timeTicks(1000 * 900 + 60, 1000 * 900 + 3660);
     assert.equal(hour.length, 4);
     assert.ok(hour.every((t) => t % 900 === 0));
 
@@ -151,4 +193,18 @@ test('resources charts: round axis tops, clock-aligned ticks, nearest sample, br
     assert.equal(linePath([0, 60, 120], [1, 2, 3], x, y, 120), 'M0.0,1.0L10.0,2.0L20.0,3.0');
     assert.equal(linePath([0, 60, 120], [1, null, 3], x, y, 120), 'M0.0,1.0h1.5M20.0,3.0h1.5');
     assert.equal(linePath([0, 60, 600, 660], [1, 2, 3, 4], x, y, 120), 'M0.0,1.0L10.0,2.0M20.0,3.0L30.0,4.0');
+});
+
+test('failing containers: error exits, dead, restart loops and unhealthy ones', () => {
+    const failing = (state, status) => isFailing({ state, status });
+    assert.ok(failing('exited', 'Exited (3) 2 minutes ago'));
+    assert.ok(failing('dead', ''));
+    assert.ok(failing('restarting', 'Restarting (1) 5 seconds ago'));
+    assert.ok(failing('running', 'Up 3 hours (unhealthy)'));
+    assert.ok(!failing('running', 'Up 3 hours (healthy)'));
+    assert.ok(!failing('running', 'Up 10 seconds (health: starting)'));
+    assert.ok(!failing('exited', 'Exited (0) 1 hour ago'));
+    assert.ok(!failing('exited', 'Exited (137) 1 hour ago'));
+    assert.ok(!failing('paused', 'Up 2 hours (Paused)'));
+    assert.ok(!failing('created', 'Created'));
 });

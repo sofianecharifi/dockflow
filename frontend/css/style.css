@@ -75,8 +75,44 @@
     --duration-slow: 320ms;
 }
 
-/* OLED preference: the same interface on true black. */
-body.absolute-dark {
+/* Resources chart series, in picking order (DESIGN.md). Not utilities, so outside @theme. */
+:root {
+    color-scheme: dark;
+    --color-series-1: #338ced;
+    --color-series-2: #e76624;
+    --color-series-3: #00a888;
+    --color-series-4: #d28e05;
+    --color-series-5: #e24d8b;
+    --color-series-6: #0aac23;
+    --color-series-7: #9887ef;
+    --color-series-8: #eb6263;
+}
+
+/* Light theme (set on <html> by js/theme.js): the same roles on white, text at AA contrast. */
+:root[data-theme="light"] {
+    color-scheme: light;
+    --color-ink: #ffffff;
+    --color-sunken: #eef2f6;
+    --color-panel: #f5f7fa;
+    --color-raised: #e6ebf1;
+    --color-line: #e2e8f0;
+    --color-line-strong: #cbd5e1;
+    --color-fg: #0f172a;
+    --color-muted: #475569;
+    --color-faint: #5b6b80;
+    --color-accent: #2563eb;
+    --color-accent-hover: #1d4ed8;
+    --color-accent-text: #1d4ed8;
+    --color-run: #047857;
+    --color-warn: #8f5704;
+    --color-fail: #b91c1c;
+    /* The two series under 3:1 on white, darkened. */
+    --color-series-4: #b07804;
+    --color-series-7: #8a78e8;
+}
+
+/* OLED preference: the same dark interface on true black. */
+:root.absolute-dark {
     --color-ink: #000000;
     --color-sunken: #000000;
     --color-panel: #0d1117;
@@ -412,10 +448,16 @@ body.absolute-dark {
         height: 1.125rem;
         border-radius: 9999px;
         background: #fff;
+        /* Keeps the knob visible on the light theme's pale track. */
+        box-shadow: 0 1px 2px rgb(0 0 0 / 0.3);
         transition: transform 150ms;
     }
     .switch[aria-checked="true"] {
         background: var(--color-accent);
+    }
+    .switch:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
     }
     .switch[aria-checked="true"]::after {
         transform: translateX(1rem);
@@ -468,6 +510,26 @@ body.absolute-dark {
     }
     .http-warning strong {
         color: var(--color-warn);
+    }
+
+    /* Server out of reach: under the header, over the last data shown, greyed out. */
+    .offline-banner {
+        padding: 0.375rem 1rem;
+        border-top: 1px solid color-mix(in srgb, var(--color-warn) 35%, transparent);
+        background: color-mix(in srgb, var(--color-warn) 12%, var(--color-ink));
+        color: var(--color-warn);
+        font-size: 0.8125rem;
+        text-align: center;
+    }
+    .offline-banner:empty {
+        display: none;
+    }
+    .stale {
+        opacity: 0.45;
+        filter: grayscale(1);
+        transition:
+            opacity var(--duration-base),
+            filter var(--duration-base);
     }
 
     /* A short fact attached to a name, such as "update available". */
@@ -536,15 +598,44 @@ body.absolute-dark {
         }
     }
 
+    .logs-stream {
+        font-size: 0.75rem;
+        white-space: pre-wrap;
+        word-break: break-all;
+    }
+    /* Without wrapping, the stream is as wide as its longest line so the level tints span it. */
+    .logs-stream[data-wrap="false"] {
+        width: max-content;
+        min-width: 100%;
+        white-space: pre;
+        word-break: normal;
+    }
+    .logs-level button {
+        padding: 0 0.5rem;
+    }
+    .btn-toggle[aria-pressed="true"] {
+        background: var(--color-raised);
+        color: var(--color-fg);
+    }
     .log-line {
         display: block;
     }
     .log-line[hidden] {
         display: none;
     }
+    .log-line[data-level="error"] {
+        background: color-mix(in srgb, var(--color-fail) 8%, transparent);
+    }
+    .log-line[data-level="warn"] {
+        background: color-mix(in srgb, var(--color-warn) 7%, transparent);
+    }
     ::highlight(log-match) {
         background-color: color-mix(in srgb, var(--color-warn) 45%, transparent);
-        color: #fff;
+        color: var(--color-fg);
+    }
+    ::highlight(log-match-current) {
+        background-color: var(--color-warn);
+        color: var(--color-ink);
     }
     .log-line-stderr {
         color: var(--color-fail);
@@ -657,12 +748,162 @@ body.absolute-dark {
         border-color: var(--color-accent);
         color: var(--color-accent-text);
     }
+    /* Read-only accounts keep the name (opens the panel) and Logs, not the actions. */
     body[data-role="user"] [data-admin],
-    body[data-role="user"] .ct-row button[data-action]:not([data-action="logs"]) {
+    body[data-role="user"] .ct-row button[data-action]:not([data-action="logs"], [data-action="open"]) {
         display: none;
+    }
+    .star[aria-pressed="true"] {
+        color: var(--color-accent-text);
+    }
+    .star[aria-pressed="true"] svg {
+        fill: currentColor;
     }
     .ct-row[data-busy] .ct-actions {
         opacity: 0.5;
+    }
+
+    /* Selection for bulk actions: always on desktop, behind "Sélectionner" on a phone, where
+       the row's own actions make room for it. */
+    .ct-check {
+        display: none;
+        flex-shrink: 0;
+        margin: -0.5rem 0 -0.5rem -0.5rem;
+        padding: 0.5rem;
+        cursor: pointer;
+    }
+    .ct-check input {
+        width: 1rem;
+        height: 1rem;
+        accent-color: var(--color-accent);
+        cursor: pointer;
+    }
+    body[data-role="admin"] #containers-grid[data-selecting] .ct-check {
+        display: flex;
+    }
+    #containers-grid[data-selecting] .ct-actions {
+        display: none;
+    }
+    @media (min-width: 768px) {
+        .ct-check {
+            display: flex;
+        }
+    }
+    .ct-row:has(.ct-check input:checked) {
+        background: color-mix(in srgb, var(--color-accent) 8%, transparent);
+    }
+    .bulk-bar {
+        position: sticky;
+        /* Above the phone's tab bar. */
+        bottom: calc(4.75rem + env(safe-area-inset-bottom));
+        z-index: 30;
+        display: flex;
+        flex-wrap: wrap;
+        align-items: center;
+        gap: 0.5rem 0.75rem;
+        margin-top: 0.75rem;
+        padding: 0.625rem 0.75rem;
+        border: 1px solid var(--color-line-strong);
+        border-radius: 0.5rem;
+        background: var(--color-panel);
+        box-shadow: 0 12px 32px rgb(0 0 0 / 0.4);
+        transition:
+            opacity var(--duration-base) var(--ease-out),
+            transform var(--duration-base) var(--ease-out);
+    }
+    .bulk-bar[hidden] {
+        display: none;
+    }
+    @starting-style {
+        .bulk-bar {
+            opacity: 0;
+            transform: translateY(8px);
+        }
+    }
+    @media (min-width: 768px) {
+        .bulk-bar {
+            bottom: 1rem;
+        }
+    }
+    .shortcut-list {
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: 0.625rem 1rem;
+        align-items: center;
+    }
+    .shortcut-list dt {
+        display: flex;
+        gap: 0.25rem;
+    }
+    .shortcut-list dd {
+        color: var(--color-muted);
+    }
+    /* Touch only: a row swiped left slides over its quick actions, attached to its right edge. */
+    .swipe-list {
+        overflow-x: clip;
+    }
+    .swipe-list .ct-row {
+        touch-action: pan-y;
+        transition:
+            background-color var(--duration-fast),
+            transform var(--duration-slow) var(--ease-out);
+    }
+    .swipe-list .ct-row[data-swiping] {
+        transition: none;
+    }
+    .swipe-tray {
+        position: absolute;
+        inset-block: 0;
+        left: 100%;
+        display: flex;
+    }
+    .swipe-action {
+        min-width: 6rem;
+        padding: 0 1rem;
+        background: var(--color-raised);
+        font-weight: 500;
+    }
+    .swipe-action[data-tone="stop"] {
+        background: var(--color-line-strong);
+    }
+    .swipe-action[data-tone="accent"] {
+        background: var(--color-accent);
+        color: #fff;
+    }
+
+    /* Pull to refresh: a round indicator comes down with the finger, then spins while loading. */
+    .pull-refresh {
+        overscroll-behavior-y: contain;
+    }
+    .pull-indicator {
+        position: fixed;
+        z-index: 50;
+        top: calc(env(safe-area-inset-top) - 2.5rem);
+        left: calc(50% - 1.25rem);
+        display: grid;
+        place-items: center;
+        width: 2.5rem;
+        height: 2.5rem;
+        border: 1px solid var(--color-line-strong);
+        border-radius: 9999px;
+        background: var(--color-panel);
+        color: var(--color-muted);
+        box-shadow: 0 8px 24px rgb(0 0 0 / 0.4);
+        opacity: 0;
+        pointer-events: none;
+        transition:
+            transform var(--duration-base) var(--ease-out),
+            opacity var(--duration-base) var(--ease-out),
+            color var(--duration-fast);
+    }
+    .pull-indicator[data-dragging] {
+        transition: color var(--duration-fast);
+    }
+    .pull-indicator[data-armed] {
+        color: var(--color-accent-text);
+    }
+    .pull-indicator[data-refreshing] svg {
+        animation: spin 800ms linear infinite;
     }
     .status[data-tone="warn"] {
         color: var(--color-warn);
@@ -695,6 +936,11 @@ body.absolute-dark {
 
     .logs-dialog {
         width: min(100% - 2rem, 64rem);
+    }
+    /* A terminal stays dark in both themes: the well matches xterm's own background
+       (TerminalDialog.js). */
+    .terminal-screen {
+        background: #0f172a;
     }
     .terminal-screen .xterm {
         height: 100%;
@@ -825,6 +1071,19 @@ body.absolute-dark {
         stroke: var(--color-muted);
         stroke-width: 1;
         stroke-dasharray: 3 3;
+        pointer-events: none;
+    }
+    /* Drag to zoom is for a mouse or a pen (see resources.page.js). */
+    @media (pointer: fine) {
+        .chart-plot {
+            cursor: crosshair;
+        }
+    }
+    .chart-selection {
+        fill: var(--color-accent);
+        fill-opacity: 0.15;
+        stroke: var(--color-accent);
+        stroke-width: 1;
         pointer-events: none;
     }
     .chart-tooltip {
@@ -1139,6 +1398,16 @@ body.absolute-dark {
     animation: rise-in 360ms var(--ease-out) both;
     animation-delay: calc(var(--enter-index, 0) * 28ms);
 }
+/* Compact view, desktop only: unlayered so it wins over the rows' padding utilities. */
+@media (min-width: 768px) {
+    #containers-grid[data-compact] .ct-row {
+        padding-block: 0.375rem;
+    }
+    #containers-grid[data-compact] .ct-group button {
+        padding-block: 0.25rem;
+    }
+}
+
 /* A container that just started or stopped: its new state and actions fade in. */
 .ct-row[data-changed] :is([data-stat-status], .ct-actions, .ct-ports) {
     animation: fade-in var(--duration-base) var(--ease-out);
@@ -1163,6 +1432,16 @@ body.absolute-dark {
     animation: draw-in 900ms var(--ease-out) both;
     animation-delay: 150ms;
 }
+/* Toasts rise above the bulk bar instead of covering its buttons. */
+body:has(#bulk-bar:not([hidden])) #toast-container {
+    translate: 0 -6.5rem;
+}
+@media (min-width: 768px) {
+    body:has(#bulk-bar:not([hidden])) #toast-container {
+        translate: 0 -3.75rem;
+    }
+}
+
 .boot .ct-row .dot[data-tone="run"] {
     animation: power-on 520ms var(--ease-out) both;
     animation-delay: calc(250ms + var(--boot-index, 0) * 45ms);
@@ -1212,6 +1491,11 @@ body.absolute-dark {
     to {
         opacity: 0;
         transform: translateY(4px);
+    }
+}
+@keyframes spin {
+    to {
+        transform: rotate(1turn);
     }
 }
 @keyframes pulse {

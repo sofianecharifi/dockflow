@@ -1,5 +1,3 @@
-import '../theme.js';
-
 // Only the desktop and mobile apps need a server address; the web page is served by it.
 if (!window.__TAURI__ && !window.Capacitor) {
     window.location.href = 'login.html';

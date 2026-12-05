@@ -1,26 +1,31 @@
-import '../theme.js';
 import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
+import { setReachable, watchConnection } from '../components/offline.js';
+import { initPullToRefresh } from '../components/pull-refresh.js';
 import { showToast } from '../components/toast.js';
+import { toggleMenu } from '../components/UI/menu.js';
 import { formatBytes, formatDay, formatTime } from '../format.js';
-import { linePath, nearestIndex, niceBytes, niceCeil, timeTicks } from '../metrics-chart.js';
+import {
+    buildCsv,
+    dragSpan,
+    indicesIn,
+    keepZoom,
+    linePath,
+    nearestIndex,
+    niceBytes,
+    niceCeil,
+    tickStep,
+    timeTicks,
+} from '../metrics-chart.js';
 
 showHttpsWarning();
 
-// Eight hues stepped for the dark surface, checked for colour-blind separation. A container
-// keeps its colour while it stays selected; a ninth would not be told apart, so 8 is the cap.
-const COLORS = [
-    '#338ced',
-    '#e76624',
-    '#00a888',
-    '#d28e05',
-    '#e24d8b',
-    '#0aac23',
-    '#9887ef',
-    '#eb6263',
-];
+// Eight hues checked for colour-blind separation (--color-series-* in style.css, two darkened on
+// the light theme). A container keeps its colour while it stays selected; a ninth would not be
+// told apart, so 8 is the cap.
+const COLORS = Array.from({ length: 8 }, (_, i) => `var(--color-series-${i + 1})`);
 const MAX_SERIES = COLORS.length;
 const DEFAULT_SERIES = 5;
 const RANGE_SECONDS = { '1h': 3600, '24h': 86400, '7d': 7 * 86400 };
@@ -30,9 +35,12 @@ const RANGE_WORDS = {
     '7d': 'les 7 derniers jours',
 };
 const REFRESH_MS = 60_000;
+const RETRY_MS = 5000;
 const HEIGHT = 168;
 const MARGIN = { top: 10, right: 10, bottom: 24, left: 60 };
 const SVG = 'http://www.w3.org/2000/svg';
+// The PNG is drawn at twice its CSS size, sharp on high-density screens.
+const PNG_SCALE = 2;
 
 const percent = (v) => `${v.toLocaleString('fr-FR', { maximumFractionDigits: 1 })} %`;
 const METRICS = [
@@ -82,6 +90,46 @@ const peak = (values) => {
 };
 const last = (values) => values.findLast((v) => v !== null) ?? null;
 
+function save(blob, filename) {
+    const url = URL.createObjectURL(blob);
+    const link = element('a');
+    link.href = url;
+    link.download = filename;
+    link.click();
+    // Firefox drops a download whose URL is revoked before it starts.
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+// A serialized SVG loses the page's stylesheet: these are copied onto each node instead.
+const SVG_STYLES = [
+    'fill',
+    'fill-opacity',
+    'stroke',
+    'stroke-width',
+    'stroke-dasharray',
+    'stroke-linejoin',
+    'stroke-linecap',
+    'font-family',
+    'font-size',
+    'font-variant-numeric',
+    'visibility',
+];
+
+/** The chart as an image, styles inlined (a data: URL, which the CSP allows for images). */
+function plotImage(plot) {
+    const copy = plot.cloneNode(true);
+    const copies = copy.querySelectorAll('*');
+    plot.querySelectorAll('*').forEach((node, i) => {
+        const computed = getComputedStyle(node);
+        for (const name of SVG_STYLES) {
+            copies[i].style.setProperty(name, computed.getPropertyValue(name));
+        }
+    });
+    const image = new Image();
+    image.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(new XMLSerializer().serializeToString(copy))}`;
+    return image.decode().then(() => image);
+}
+
 class ResourcesPage {
     constructor() {
         const params = new URLSearchParams(window.location.search);
@@ -90,12 +138,30 @@ class ResourcesPage {
         // name → colour slot, in the order containers were picked.
         this.selected = new Map();
         this.data = null;
+        // [from, to] in seconds while zoomed in, else null (the whole range).
+        this.zoom = null;
         this.charts = document.getElementById('charts');
         this.picker = document.getElementById('picker');
         this.tooltip = document.getElementById('chart-tooltip');
+        this.zoomReset = document.getElementById('zoom-reset');
+        this.exportButton = document.getElementById('export-btn');
 
         initHeader();
+        watchConnection([document.querySelector('main')]);
         this.initRange();
+        this.zoomReset.addEventListener('click', () => {
+            // The button hides itself: keep keyboard focus nearby rather than on <body>.
+            this.exportButton.focus();
+            this.setZoom(null);
+        });
+        // Capacitor's Android WebView has no download handler: a download link does nothing.
+        this.exportButton.hidden = Boolean(window.Capacitor?.isNativePlatform?.());
+        this.exportButton.addEventListener('click', () =>
+            toggleMenu(this.exportButton, [
+                { label: 'Tableau CSV', onSelect: () => this.exportCsv() },
+                { label: 'Image PNG', onSelect: () => this.exportPng() },
+            ]),
+        );
         this.picker.addEventListener('click', (event) => {
             const chip = event.target.closest('button[data-name]');
             if (chip) this.toggle(chip.dataset.name);
@@ -107,12 +173,15 @@ class ResourcesPage {
             lastWidth = this.charts.clientWidth;
             this.renderCharts();
         }).observe(this.charts);
-        // On touch there is no pointerleave: a tap outside the charts closes the tooltip.
+        // On touch the tooltip stays after the finger lifts: a tap outside the charts closes it.
         document.addEventListener('pointerdown', (event) => {
             if (!event.target.closest('.chart-plot')) this.hideHover();
         });
         this.load();
         setInterval(() => this.load(), REFRESH_MS);
+        initPullToRefresh(() => this.load());
+        // Back online between two refreshes: no need to wait for the next one.
+        window.addEventListener('online', () => this.load());
         fetchUserProfile()
             .then(setHeaderUser)
             .catch((error) => {
@@ -135,6 +204,8 @@ class ResourcesPage {
                 other.setAttribute('aria-pressed', String(other === button));
             }
             this.range = button.dataset.range;
+            // A zoom fitted to the old range's buckets means nothing on the new one.
+            this.setZoom(null, false);
             this.saveState();
             this.load();
         });
@@ -144,6 +215,18 @@ class ResourcesPage {
         try {
             this.data = await apiJson(`/api/containers/history?range=${this.range}`);
         } catch (error) {
+            // No HTTP status: no answer came back (fetch's TypeError, or CapacitorHttp's own
+            // rejection on Android), so the server is out of reach.
+            if (!error.status || !navigator.onLine) {
+                setReachable(false);
+                // Retry sooner than the regular refresh, once at a time.
+                this.retry ??= setTimeout(() => {
+                    this.retry = null;
+                    this.load();
+                }, RETRY_MS);
+                // The banner says it: the charts already shown stay, greyed out.
+                if (this.data) return;
+            }
             // A failed background refresh keeps the charts already shown.
             if (this.data) {
                 showToast(`L’historique n’a pas pu être actualisé : ${error.message}`, 'error');
@@ -159,9 +242,36 @@ class ResourcesPage {
             );
             return;
         }
+        setReachable(true);
         this.data.end = Math.floor(Date.now() / 1000);
+        this.setZoom(keepZoom(this.zoom, ...this.fullSpan()), false);
         this.pickDefaults();
         this.render();
+    }
+
+    fullSpan() {
+        return [this.data.end - RANGE_SECONDS[this.range], this.data.end];
+    }
+
+    /** The time span on screen: the zoom, or the whole range. */
+    span() {
+        return this.zoom ?? this.fullSpan();
+    }
+
+    /** "les dernières 24 h", or the zoomed span: "Aujourd’hui, 14:05 – 16:30". */
+    spanWords() {
+        if (!this.zoom) return RANGE_WORDS[this.range];
+        const [from, to] = this.zoom.map((t) => t * 1000);
+        const fromDay = formatDay(from);
+        const toDay = formatDay(to);
+        return `${fromDay}, ${formatTime(from)} – ${toDay === fromDay ? '' : `${toDay}, `}${formatTime(to)}`;
+    }
+
+    setZoom(zoom, redraw = true) {
+        this.zoom = zoom;
+        this.zoomReset.hidden = !zoom;
+        document.getElementById('zoom-hint').hidden = Boolean(zoom);
+        if (redraw) this.renderCharts();
     }
 
     /**
@@ -246,6 +356,7 @@ class ResourcesPage {
         // The crosshair and tooltip belong to the charts being replaced.
         this.hideHover();
         this.charts.removeAttribute('aria-busy');
+        this.exportButton.disabled = !this.shown().length;
         if (!this.data.series.length) {
             this.charts.replaceChildren(
                 element(
@@ -270,23 +381,37 @@ class ResourcesPage {
             return;
         }
         const width = this.charts.clientWidth;
-        const { ts, interval, end } = this.data;
-        const start = end - RANGE_SECONDS[this.range];
+        const { ts, interval } = this.data;
+        const [start, end] = this.span();
+        const visible = indicesIn(ts, start, end);
         const plotWidth = width - MARGIN.left - MARGIN.right;
         const plotHeight = HEIGHT - MARGIN.top - MARGIN.bottom;
         const xOf = (t) => MARGIN.left + ((t - start) / (end - start)) * plotWidth;
-        const ticks = timeTicks(start, end, this.range);
+        const timeAt = (clientX, plot) =>
+            start +
+            ((clientX - plot.getBoundingClientRect().left - MARGIN.left) / plotWidth) *
+                (end - start);
+        const ticks = timeTicks(start, end);
         const tickLabel = (t) =>
-            this.range === '7d'
+            tickStep(end - start) >= 86400
                 ? formatDay(t * 1000).replace(/^(\S+ \d+).*/, '$1')
                 : formatTime(t * 1000);
 
         this.crosshairs = [];
+        this.bands = [];
         this.xOf = xOf;
+        this.timeAt = timeAt;
+        this.inSpan = (t) => t >= start && t <= end;
         this.charts.replaceChildren(
             ...METRICS.map((metric) => {
+                // Zoomed in, the y axis fits what is on screen, so a small span is not flattened.
                 const top = metric.top(
-                    Math.max(...series.flatMap((s) => s[metric.key].filter((v) => v !== null)), 0),
+                    Math.max(
+                        ...series.flatMap((s) =>
+                            visible.map((i) => s[metric.key][i]).filter((v) => v !== null),
+                        ),
+                        0,
+                    ),
                 );
                 const yOf = (v) => MARGIN.top + plotHeight - (v / top) * plotHeight;
                 const section = element('section');
@@ -304,7 +429,7 @@ class ResourcesPage {
                     width,
                     height: HEIGHT,
                     role: 'img',
-                    'aria-label': `${metric.title} de ${series.map((s) => s.name).join(', ')} sur ${RANGE_WORDS[this.range]}`,
+                    'aria-label': `${metric.title} de ${series.map((s) => s.name).join(', ')} : ${this.spanWords()}`,
                 });
                 for (const value of [0, top / 2, top]) {
                     const y = yOf(value).toFixed(1);
@@ -361,11 +486,19 @@ class ResourcesPage {
                         svg('path', {
                             class: 'chart-line',
                             'clip-path': `url(#clip-${metric.key})`,
-                            stroke: s.color,
+                            style: `stroke: ${s.color}`,
                             d: linePath(ts, s[metric.key], (i) => xOf(ts[i]), yOf, interval * 2.5),
                         }),
                     );
                 }
+                const band = svg('rect', {
+                    class: 'chart-selection',
+                    y: MARGIN.top,
+                    height: plotHeight,
+                    visibility: 'hidden',
+                });
+                plot.append(band);
+                this.bands.push(band);
                 const crosshair = svg('line', {
                     class: 'chart-crosshair',
                     y1: MARGIN.top,
@@ -375,11 +508,38 @@ class ResourcesPage {
                 plot.append(crosshair);
                 this.crosshairs.push(crosshair);
 
-                const point = (event) => this.hover(event, plot, start, end, plotWidth);
-                plot.addEventListener('pointermove', point);
-                plot.addEventListener('pointerdown', point);
-                plot.addEventListener('pointerleave', () => this.hideHover());
-                plot.addEventListener('pointercancel', () => this.hideHover());
+                plot.addEventListener('pointerdown', (event) => {
+                    this.hover(event, plot);
+                    // On touch a sideways drag already reads the values and an upward one
+                    // scrolls the page: zooming by drag is for a mouse or a pen.
+                    if (event.pointerType === 'touch' || event.button !== 0) return;
+                    plot.setPointerCapture(event.pointerId);
+                    this.drag = { x: event.clientX, t: timeAt(event.clientX, plot) };
+                });
+                plot.addEventListener('pointermove', (event) => {
+                    this.hover(event, plot);
+                    if (this.drag) this.showBand(this.drag.t, timeAt(event.clientX, plot));
+                });
+                plot.addEventListener('pointerup', (event) => {
+                    if (!this.drag) return;
+                    const { x, t } = this.drag;
+                    this.drag = null;
+                    this.showBand(null);
+                    // A click is not a drag: a few pixels of jitter must not zoom a week in.
+                    if (Math.abs(event.clientX - x) < 4) return;
+                    const zoom = dragSpan(t, timeAt(event.clientX, plot), start, end, interval * 2);
+                    if (zoom) this.setZoom(zoom);
+                });
+                // A finger "leaves" as it lifts: the tapped tooltip stays until a tap elsewhere.
+                plot.addEventListener('pointerleave', (event) => {
+                    if (event.pointerType !== 'touch') this.hideHover();
+                });
+                plot.addEventListener('pointercancel', () => {
+                    this.drag = null;
+                    this.showBand(null);
+                    this.hideHover();
+                });
+                plot.addEventListener('dblclick', () => this.zoom && this.setZoom(null));
                 section.append(heading, plot);
                 return section;
             }),
@@ -387,12 +547,11 @@ class ResourcesPage {
     }
 
     /** Crosshair on all three charts at the nearest sample, and every value at that time. */
-    hover(event, plot, start, end, plotWidth) {
+    hover(event, plot) {
         const { ts } = this.data;
-        const box = plot.getBoundingClientRect();
-        const t = start + ((event.clientX - box.left - MARGIN.left) / plotWidth) * (end - start);
+        const t = this.timeAt(event.clientX, plot);
         const i = nearestIndex(ts, t);
-        if (i === -1 || t < start || t > end) {
+        if (i === -1 || !this.inSpan(t) || !this.inSpan(ts[i])) {
             this.hideHover();
             return;
         }
@@ -435,6 +594,90 @@ class ResourcesPage {
         if (left + tip.width > innerWidth - 8) left = event.clientX - tip.width - 14;
         const top = Math.min(event.clientY + 14, innerHeight - tip.height - 8);
         this.tooltip.style.transform = `translate(${Math.max(8, left)}px, ${Math.max(8, top)}px)`;
+    }
+
+    /** The selection band between two times on all three charts; hidden when `from` is null. */
+    showBand(from, to) {
+        const [start, end] = this.span();
+        for (const band of this.bands ?? []) {
+            band.setAttribute('visibility', from === null ? 'hidden' : 'visible');
+            if (from === null) continue;
+            const [a, b] = [from, to].map((t) => this.xOf(Math.min(end, Math.max(start, t))));
+            band.setAttribute('x', Math.min(a, b).toFixed(1));
+            band.setAttribute('width', Math.abs(b - a).toFixed(1));
+        }
+    }
+
+    exportName(extension) {
+        const [from] = this.span();
+        const stamp = new Date(from * 1000).toISOString().slice(0, 16).replace(':', '');
+        return `dockflow-ressources-${stamp}.${extension}`;
+    }
+
+    exportCsv() {
+        const csv = buildCsv(this.data.ts, this.shown(), ...this.span());
+        save(new Blob([csv], { type: 'text/csv' }), this.exportName('csv'));
+    }
+
+    /** The three charts on the page background, under a title and a legend. */
+    async exportPng() {
+        this.hideHover();
+        const plots = [...this.charts.querySelectorAll('.chart-plot')];
+        const images = await Promise.all(plots.map(plotImage));
+        const style = getComputedStyle(document.body);
+        const color = (name) => style.getPropertyValue(name);
+        const font = (size, weight = 400) => `${weight} ${size}px ${style.fontFamily}`;
+        const width = this.charts.clientWidth;
+        const pad = 16;
+        const canvas = element('canvas');
+        const context = canvas.getContext('2d');
+
+        // The legend wraps like text, so its height is known before the canvas is sized.
+        const legend = [];
+        let x = pad;
+        let y = pad + 34;
+        context.font = font(12);
+        for (const s of this.shown()) {
+            const itemWidth = 16 + context.measureText(s.name).width;
+            if (x > pad && x + itemWidth > width + pad) {
+                x = pad;
+                y += 20;
+            }
+            legend.push({ ...s, x, y });
+            x += itemWidth + 16;
+        }
+        const top = y + 28;
+        const block = 22 + HEIGHT + 16;
+        canvas.width = (width + 2 * pad) * PNG_SCALE;
+        canvas.height = (top + images.length * block) * PNG_SCALE;
+        context.scale(PNG_SCALE, PNG_SCALE);
+        context.fillStyle = style.backgroundColor;
+        context.fillRect(0, 0, width + 2 * pad, top + images.length * block);
+        context.textBaseline = 'middle';
+        context.fillStyle = color('--color-fg');
+        context.font = font(16, 600);
+        context.fillText(`Ressources : ${this.spanWords()}`, pad, pad + 8);
+        context.font = font(12);
+        for (const item of legend) {
+            // A canvas does not resolve var(): read the token's value.
+            context.fillStyle = color(item.color.slice(4, -1));
+            context.fillRect(item.x, item.y - 5, 10, 10);
+            context.fillStyle = color('--color-fg');
+            context.fillText(item.name, item.x + 16, item.y);
+        }
+        images.forEach((image, k) => {
+            const y = top + k * block;
+            context.font = font(14, 500);
+            context.fillStyle = color('--color-fg');
+            context.fillText(METRICS[k].title, pad, y + 8);
+            context.font = font(12);
+            context.fillStyle = color('--color-faint');
+            context.textAlign = 'right';
+            context.fillText(METRICS[k].unit, width + pad, y + 8);
+            context.textAlign = 'left';
+            context.drawImage(image, pad, y + 22, width, HEIGHT);
+        });
+        canvas.toBlob((blob) => save(blob, this.exportName('png')), 'image/png');
     }
 
     hideHover() {
