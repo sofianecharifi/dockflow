@@ -1,6 +1,5 @@
-import { showHttpsWarning } from '../components/https-warning.js';
-import '../theme.js';
 import { checkSetupStatusRequest, setupAdminRequest } from '../api/auth.api.js';
+import { showHttpsWarning } from '../components/https-warning.js';
 import { bindPasswordToggle } from '../components/password-toggle.js';
 
 showHttpsWarning();

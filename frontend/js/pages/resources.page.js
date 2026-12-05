@@ -1,4 +1,3 @@
-import '../theme.js';
 import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
@@ -9,18 +8,10 @@ import { linePath, nearestIndex, niceBytes, niceCeil, timeTicks } from '../metri
 
 showHttpsWarning();
 
-// Eight hues stepped for the dark surface, checked for colour-blind separation. A container
-// keeps its colour while it stays selected; a ninth would not be told apart, so 8 is the cap.
-const COLORS = [
-    '#338ced',
-    '#e76624',
-    '#00a888',
-    '#d28e05',
-    '#e24d8b',
-    '#0aac23',
-    '#9887ef',
-    '#eb6263',
-];
+// Eight hues checked for colour-blind separation (--color-series-* in style.css, two darkened on
+// the light theme). A container keeps its colour while it stays selected; a ninth would not be
+// told apart, so 8 is the cap.
+const COLORS = Array.from({ length: 8 }, (_, i) => `var(--color-series-${i + 1})`);
 const MAX_SERIES = COLORS.length;
 const DEFAULT_SERIES = 5;
 const RANGE_SECONDS = { '1h': 3600, '24h': 86400, '7d': 7 * 86400 };
@@ -361,7 +352,7 @@ class ResourcesPage {
                         svg('path', {
                             class: 'chart-line',
                             'clip-path': `url(#clip-${metric.key})`,
-                            stroke: s.color,
+                            style: `stroke: ${s.color}`,
                             d: linePath(ts, s[metric.key], (i) => xOf(ts[i]), yOf, interval * 2.5),
                         }),
                     );

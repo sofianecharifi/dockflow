@@ -1,4 +1,3 @@
-import '../theme.js';
 import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';

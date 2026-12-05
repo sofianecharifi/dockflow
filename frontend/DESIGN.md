@@ -9,21 +9,32 @@ explains what changed. This file is the reference for any new screen.
 Slate-navy ink, one blue for actions and focus, green for "running". Red is for real failures and
 destructive actions only; a container stopped on purpose is grey, not red.
 
-| Token          | Value     | Use                                            |
-| -------------- | --------- | ---------------------------------------------- |
-| `ink`          | `#0f172a` | Page background                                |
-| `sunken`       | `#0b1220` | Inputs, log and terminal wells                 |
-| `panel`        | `#151f32` | Host band, table headers, drawers, dialogs     |
-| `raised`       | `#1e293b` | Hover, selected segment                        |
-| `line`         | `#223049` | Hairlines between rows                         |
-| `line-strong`  | `#334155` | Control borders                                |
-| `fg` / `muted` / `faint` | `#e2e8f0` / `#94a3b8` / `#64748b` | Text, three levels only |
-| `accent`       | `#3b82f6` | Primary buttons, focus ring, current page      |
-| `run`          | `#34d399` | Running                                        |
-| `warn`         | `#fbbf24` | Restarting, paused, high usage                 |
-| `fail`         | `#f87171` | Exited with an error                           |
+| Token          | Dark      | Light     | Use                                            |
+| -------------- | --------- | --------- | ---------------------------------------------- |
+| `ink`          | `#0f172a` | `#ffffff` | Page background                                |
+| `sunken`       | `#0b1220` | `#eef2f6` | Inputs, log wells                              |
+| `panel`        | `#151f32` | `#f5f7fa` | Host band, table headers, drawers, dialogs     |
+| `raised`       | `#1e293b` | `#e6ebf1` | Hover, selected segment                        |
+| `line`         | `#223049` | `#e2e8f0` | Hairlines between rows                         |
+| `line-strong`  | `#334155` | `#cbd5e1` | Control borders                                |
+| `fg`           | `#e2e8f0` | `#0f172a` | Text, three levels only…                       |
+| `muted`        | `#94a3b8` | `#475569` | …secondary text                                |
+| `faint`        | `#64748b` | `#5b6b80` | …labels, hints                                 |
+| `accent`       | `#3b82f6` | `#2563eb` | Primary buttons, focus ring, current page      |
+| `accent-text`  | `#93c5fd` | `#1d4ed8` | Accent used as text                            |
+| `run`          | `#34d399` | `#047857` | Running                                        |
+| `warn`         | `#fbbf24` | `#8f5704` | Restarting, paused, high usage                 |
+| `fail`         | `#f87171` | `#b91c1c` | Exited with an error                           |
 
-The "Fond noir" setting swaps the four surfaces for true black; nothing else changes.
+Themes: the Compte page offers Système (the default: follows the device), Clair and Sombre.
+`js/theme.js`, a classic script in every page's `<head>`, sets `data-theme` on `<html>` before
+the first paint, plus `color-scheme` and the `theme-color` meta. A theme only overrides the
+tokens: components never test the theme, and new colours go in as tokens. In the light theme
+every text token keeps at least 4.5:1 on all four surfaces. The terminal stays dark in both
+themes, like a terminal.
+
+The "Fond noir" setting swaps the four surfaces for true black in the dark theme only; nothing
+else changes.
 
 ## Type
 
@@ -47,8 +58,9 @@ Weights 400, 500, 600. Numbers that change live use tabular figures (`.num`). No
 
 The Ressources page overlays up to eight containers per chart, one chart per measure (CPU,
 memory, disk) on a shared time axis: never two scales on one chart. Series colours, in picking
-order, checked for colour-blind separation on the ink surface:
-`#338ced #e76624 #00a888 #d28e05 #e24d8b #0aac23 #9887ef #eb6263`. A container keeps its colour
+order, checked for colour-blind separation on the ink surface (`--color-series-1…8`):
+`#338ced #e76624 #00a888 #d28e05 #e24d8b #0aac23 #9887ef #eb6263`. On the light theme the 4th
+and 7th are darkened to `#b07804` and `#8a78e8` so every line keeps 3:1 against white. A container keeps its colour
 while selected. Hovering one chart shows the crosshair on all three and every value at that
 minute; the table under the charts gives the same figures without hovering.
 

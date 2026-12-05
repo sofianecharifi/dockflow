@@ -75,8 +75,44 @@
     --duration-slow: 320ms;
 }
 
-/* OLED preference: the same interface on true black. */
-body.absolute-dark {
+/* Resources chart series, in picking order (DESIGN.md). Not utilities, so outside @theme. */
+:root {
+    color-scheme: dark;
+    --color-series-1: #338ced;
+    --color-series-2: #e76624;
+    --color-series-3: #00a888;
+    --color-series-4: #d28e05;
+    --color-series-5: #e24d8b;
+    --color-series-6: #0aac23;
+    --color-series-7: #9887ef;
+    --color-series-8: #eb6263;
+}
+
+/* Light theme (set on <html> by js/theme.js): the same roles on white, text at AA contrast. */
+:root[data-theme="light"] {
+    color-scheme: light;
+    --color-ink: #ffffff;
+    --color-sunken: #eef2f6;
+    --color-panel: #f5f7fa;
+    --color-raised: #e6ebf1;
+    --color-line: #e2e8f0;
+    --color-line-strong: #cbd5e1;
+    --color-fg: #0f172a;
+    --color-muted: #475569;
+    --color-faint: #5b6b80;
+    --color-accent: #2563eb;
+    --color-accent-hover: #1d4ed8;
+    --color-accent-text: #1d4ed8;
+    --color-run: #047857;
+    --color-warn: #8f5704;
+    --color-fail: #b91c1c;
+    /* The two series under 3:1 on white, darkened. */
+    --color-series-4: #b07804;
+    --color-series-7: #8a78e8;
+}
+
+/* OLED preference: the same dark interface on true black. */
+:root.absolute-dark {
     --color-ink: #000000;
     --color-sunken: #000000;
     --color-panel: #0d1117;
@@ -417,6 +453,10 @@ body.absolute-dark {
     .switch[aria-checked="true"] {
         background: var(--color-accent);
     }
+    .switch:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+    }
     .switch[aria-checked="true"]::after {
         transform: translateX(1rem);
     }
@@ -544,7 +584,7 @@ body.absolute-dark {
     }
     ::highlight(log-match) {
         background-color: color-mix(in srgb, var(--color-warn) 45%, transparent);
-        color: #fff;
+        color: var(--color-fg);
     }
     .log-line-stderr {
         color: var(--color-fail);
@@ -695,6 +735,11 @@ body.absolute-dark {
 
     .logs-dialog {
         width: min(100% - 2rem, 64rem);
+    }
+    /* A terminal stays dark in both themes: the well matches xterm's own background
+       (TerminalDialog.js). */
+    .terminal-screen {
+        background: #0f172a;
     }
     .terminal-screen .xterm {
         height: 100%;

@@ -1,4 +1,3 @@
-import '../theme.js';
 import { activityDescription } from '../activity.js';
 import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';

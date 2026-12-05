@@ -1,4 +1,3 @@
-import '../theme.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { ContainerActions } from '../components/Dashboard/ContainerActions.js';
 import { ContainerGrid } from '../components/Dashboard/ContainerGrid.js';

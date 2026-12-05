@@ -7,6 +7,7 @@
     <meta name="theme-color" content="#0f172a">
     <title>Compte – DockFlow</title>
     <link href="./css/output.css" rel="stylesheet">
+    <script src="./js/theme.js"></script>
     <script src="./js/page-transition.js"></script>
 </head>
 
@@ -104,15 +105,26 @@
         <section id="display" class="grid gap-x-10 gap-y-5 border-t border-line py-8 md:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby="display-title">
             <div>
                 <h2 id="display-title" class="font-semibold">Affichage</h2>
-                <p class="mt-1 text-sm text-muted">Réglage enregistré sur cet appareil.</p>
+                <p class="mt-1 text-sm text-muted">Réglages enregistrés sur cet appareil.</p>
             </div>
-            <div class="flex max-w-md items-start justify-between gap-6">
+            <div class="max-w-md space-y-6">
                 <div>
-                    <p id="absolute-dark-label" class="text-sm font-medium">Fond noir</p>
-                    <p class="mt-1 text-sm text-muted">Remplace le bleu nuit par du noir. Économise la batterie des écrans OLED.</p>
+                    <p id="theme-label" class="text-sm font-medium">Thème</p>
+                    <div id="theme-choice" class="segmented mt-2" role="group" aria-labelledby="theme-label">
+                        <button type="button" data-value="system" aria-pressed="true">Système</button>
+                        <button type="button" data-value="light" aria-pressed="false">Clair</button>
+                        <button type="button" data-value="dark" aria-pressed="false">Sombre</button>
+                    </div>
+                    <p class="hint">Système suit le réglage clair ou sombre de l’appareil.</p>
                 </div>
-                <button type="button" id="absolute-dark-toggle" class="switch mt-0.5" role="switch" aria-checked="false"
-                    aria-labelledby="absolute-dark-label"></button>
+                <div class="flex items-start justify-between gap-6">
+                    <div>
+                        <p id="absolute-dark-label" class="text-sm font-medium">Fond noir</p>
+                        <p class="mt-1 text-sm text-muted">En thème sombre, remplace le bleu nuit par du noir. Économise la batterie des écrans OLED.</p>
+                    </div>
+                    <button type="button" id="absolute-dark-toggle" class="switch mt-0.5" role="switch" aria-checked="false"
+                        aria-labelledby="absolute-dark-label"></button>
+                </div>
             </div>
         </section>
         <section id="version" class="grid gap-x-10 gap-y-5 border-t border-line py-8 md:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby="version-title">
