@@ -3,6 +3,8 @@ const jwt = require('jsonwebtoken');
 const db = require('../../config/database');
 
 const ACCESS_TOKEN_TTL = '15m';
+// How long a password confirmation unlocks sensitive actions (the terminal).
+const ELEVATION_TTL_SECONDS = 10 * 60;
 
 // Generated on first start and kept in the database so tokens survive restarts.
 function loadSecret() {
@@ -16,13 +18,9 @@ function loadSecret() {
 }
 
 const secret = loadSecret();
+const selectAuthState = db.prepare('SELECT id, role, token_version FROM users WHERE id = ?');
 
-function signAccessToken(user) {
-    return jwt.sign({ id: user.id, role: user.role }, secret, { expiresIn: ACCESS_TOKEN_TTL });
-}
-
-/** Returns the token payload, or null when the token is invalid or expired. */
-function verifyAccessToken(token) {
+function verify(token) {
     try {
         return jwt.verify(token, secret, { algorithms: ['HS256'] });
     } catch {
@@ -30,4 +28,51 @@ function verifyAccessToken(token) {
     }
 }
 
-module.exports = { signAccessToken, verifyAccessToken };
+/** `user` needs id, role and token_version. */
+function signAccessToken(user) {
+    return jwt.sign({ id: user.id, ver: user.token_version ?? 0 }, secret, {
+        expiresIn: ACCESS_TOKEN_TTL,
+    });
+}
+
+/**
+ * The user behind an access token, as the database knows them now: { id, role }. Null when the
+ * token is invalid or expired, the user was deleted, or their tokens were revoked since (new
+ * password, role change). The role comes from the database, never from the token, so a
+ * demoted admin loses their rights on their next request.
+ */
+function verifyAccessToken(token) {
+    const payload = verify(token);
+    if (!payload || payload.scope) {
+        return null;
+    }
+    const user = selectAuthState.get(payload.id);
+    if (!user || user.token_version !== (payload.ver ?? 0)) {
+        return null;
+    }
+    return { id: user.id, role: user.role };
+}
+
+/** A short-lived proof that the user just typed their password again. */
+function signElevationToken(user) {
+    return jwt.sign({ id: user.id, ver: user.token_version, scope: 'elevated' }, secret, {
+        expiresIn: ELEVATION_TTL_SECONDS,
+    });
+}
+
+/** Whether `token` is a valid, current elevation of `userId`. */
+function verifyElevationToken(token, userId) {
+    const payload = typeof token === 'string' ? verify(token) : null;
+    if (payload?.scope !== 'elevated' || payload.id !== userId) {
+        return false;
+    }
+    return selectAuthState.get(userId)?.token_version === payload.ver;
+}
+
+module.exports = {
+    ELEVATION_TTL_SECONDS,
+    signAccessToken,
+    verifyAccessToken,
+    signElevationToken,
+    verifyElevationToken,
+};

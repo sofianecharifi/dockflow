@@ -1,21 +1,27 @@
 const { HttpError } = require('../../lib/http-error');
-const { cookieSecure } = require('../../config/env');
+const { cookieSecure, terminalEnabled } = require('../../config/env');
 const { requireStrings, assertEmail, assertPassword } = require('../../lib/validate');
 const users = require('../users/users.service');
 const auth = require('./auth.service');
 
 const REFRESH_COOKIE = 'dockflow_refresh_token';
-const REFRESH_COOKIE_OPTIONS = { httpOnly: true, secure: cookieSecure, sameSite: 'lax', path: '/' };
+const { ELEVATION_TTL_SECONDS } = require('./tokens');
 
-function setRefreshCookie(res, token) {
+// Secure whenever the request came over HTTPS (directly, or through a proxy trusted with
+// TRUST_PROXY), so the session cookie never travels in clear once HTTPS is in place.
+function cookieOptions(req) {
+    return { httpOnly: true, secure: cookieSecure || req.secure, sameSite: 'lax', path: '/' };
+}
+
+function setRefreshCookie(req, res, token) {
     res.cookie(REFRESH_COOKIE, token, {
-        ...REFRESH_COOKIE_OPTIONS,
+        ...cookieOptions(req),
         maxAge: auth.REFRESH_TOKEN_TTL_MS,
     });
 }
 
-function clearRefreshCookie(res) {
-    res.clearCookie(REFRESH_COOKIE, REFRESH_COOKIE_OPTIONS);
+function clearRefreshCookie(req, res) {
+    res.clearCookie(REFRESH_COOKIE, cookieOptions(req));
 }
 
 function setupStatus(req, res) {
@@ -46,7 +52,7 @@ async function login(req, res) {
     if (!tokens) {
         throw new HttpError(401, 'Identifiants incorrects.');
     }
-    setRefreshCookie(res, tokens.refreshToken);
+    setRefreshCookie(req, res, tokens.refreshToken);
     res.json({ message: 'Connecté.', token: tokens.accessToken });
 }
 
@@ -54,10 +60,10 @@ function refresh(req, res) {
     const current = req.cookies[REFRESH_COOKIE];
     const tokens = current ? auth.refresh(current) : null;
     if (!tokens) {
-        clearRefreshCookie(res);
+        clearRefreshCookie(req, res);
         throw new HttpError(401, 'Session invalide ou expirée.');
     }
-    setRefreshCookie(res, tokens.refreshToken);
+    setRefreshCookie(req, res, tokens.refreshToken);
     res.json({ token: tokens.accessToken });
 }
 
@@ -66,7 +72,7 @@ function logout(req, res) {
     if (current) {
         auth.revoke(current);
     }
-    clearRefreshCookie(res);
+    clearRefreshCookie(req, res);
     res.json({ message: 'Déconnecté.' });
 }
 
@@ -75,7 +81,7 @@ function getMe(req, res) {
     if (!user) {
         throw new HttpError(404, 'Utilisateur introuvable.');
     }
-    res.json(user);
+    res.json({ ...user, terminalEnabled });
 }
 
 function updateMe(req, res) {
@@ -98,13 +104,21 @@ async function changePassword(req, res) {
     );
     assertPassword(newPassword);
 
-    await auth.changePassword(
+    const token = await auth.changePassword(
         req.user.id,
         currentPassword,
         newPassword,
         req.cookies[REFRESH_COOKIE],
     );
-    res.json({ message: 'Mot de passe mis à jour.' });
+    // The other sessions are signed out; this one continues with a fresh access token.
+    res.json({ message: 'Mot de passe mis à jour.', token });
+}
+
+/** Confirms the password before a sensitive action, such as opening a terminal. */
+async function elevate(req, res) {
+    const { password } = requireStrings(req.body, ['password'], 'Le mot de passe est requis.');
+    const token = await auth.elevate(req.user.id, password);
+    res.json({ token, expiresIn: ELEVATION_TTL_SECONDS });
 }
 
 async function deleteMe(req, res) {
@@ -115,7 +129,7 @@ async function deleteMe(req, res) {
     );
 
     await auth.deleteAccount(req.user.id, password);
-    clearRefreshCookie(res);
+    clearRefreshCookie(req, res);
     res.json({ message: 'Compte supprimé.' });
 }
 
@@ -128,5 +142,6 @@ module.exports = {
     getMe,
     updateMe,
     changePassword,
+    elevate,
     deleteMe,
 };

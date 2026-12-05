@@ -47,12 +47,10 @@ export class ContainerActions {
     openMenu(button, id, name, isRunning) {
         const run = (action) => () => this.confirmAndRun(action, id, name);
         toggleMenu(button, [
-            ...(isRunning
-                ? [
-                      { label: 'Ouvrir un terminal', onSelect: () => this.terminal.open(id, name) },
-                      { label: 'Redémarrer', onSelect: run('restart') },
-                  ]
+            ...(isRunning && document.body.dataset.terminal !== 'off'
+                ? [{ label: 'Ouvrir un terminal', onSelect: () => this.terminal.open(id, name) }]
                 : []),
+            ...(isRunning ? [{ label: 'Redémarrer', onSelect: run('restart') }] : []),
             { label: 'Mettre à jour l’image', onSelect: run('pull') },
             'separator',
             { label: 'Supprimer', tone: 'danger', onSelect: run('remove') },

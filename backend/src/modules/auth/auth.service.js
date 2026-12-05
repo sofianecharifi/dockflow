@@ -3,7 +3,7 @@ const bcrypt = require('bcrypt');
 const db = require('../../config/database');
 const { HttpError } = require('../../lib/http-error');
 const users = require('../users/users.service');
-const { signAccessToken } = require('./tokens');
+const { signAccessToken, signElevationToken } = require('./tokens');
 
 const REFRESH_TOKEN_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 
@@ -42,7 +42,9 @@ async function setupAdmin(email, password) {
 
 /** Returns new tokens, or null when the credentials are wrong. */
 async function login(email, password) {
-    const user = db.prepare('SELECT id, role, password FROM users WHERE email = ?').get(email);
+    const user = db
+        .prepare('SELECT id, role, password, token_version FROM users WHERE email = ?')
+        .get(email);
     if (!user || !(await bcrypt.compare(password, user.password))) {
         return null;
     }
@@ -63,8 +65,12 @@ function refresh(refreshToken) {
     }
     db.prepare('DELETE FROM refresh_tokens WHERE id = ?').run(record.id);
 
-    const user = users.findById(record.user_id);
+    const user = authState(record.user_id);
     return user ? issueTokens(user) : null;
+}
+
+function authState(userId) {
+    return db.prepare('SELECT id, role, token_version FROM users WHERE id = ?').get(userId);
 }
 
 function revoke(refreshToken) {
@@ -82,11 +88,22 @@ async function verifyPassword(userId, password) {
     }
 }
 
-/** Signs out every other session; the one identified by currentRefreshToken stays valid. */
+/**
+ * Signs out every other session at once (their access tokens stop working too); the one
+ * identified by currentRefreshToken stays valid and gets the returned new access token.
+ */
 async function changePassword(userId, currentPassword, newPassword, currentRefreshToken) {
     await verifyPassword(userId, currentPassword);
     await users.setPassword(userId, newPassword);
     users.revokeSessions(userId, currentRefreshToken ? hashToken(currentRefreshToken) : null);
+    users.revokeAccessTokens(userId);
+    return signAccessToken(authState(userId));
+}
+
+/** Checks the password again and returns a short-lived elevation token (see tokens.js). */
+async function elevate(userId, password) {
+    await verifyPassword(userId, password);
+    return signElevationToken(authState(userId));
 }
 
 async function deleteAccount(userId, password) {
@@ -106,5 +123,6 @@ module.exports = {
     refresh,
     revoke,
     changePassword,
+    elevate,
     deleteAccount,
 };

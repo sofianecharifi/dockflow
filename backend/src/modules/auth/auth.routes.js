@@ -20,6 +20,7 @@ router.post('/logout', auth.logout);
 router.get('/me', requireAuth, auth.getMe);
 router.put('/profile', requireAuth, auth.updateMe);
 router.put('/password', requireAuth, auth.changePassword);
+router.post('/elevate', credentialsLimit, requireAuth, auth.elevate);
 router.delete('/me', requireAuth, auth.deleteMe);
 
 module.exports = router;

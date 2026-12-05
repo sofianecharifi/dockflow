@@ -21,6 +21,8 @@ module.exports = {
     corsOrigins: list(process.env.CORS_ORIGINS),
     cookieSecure: process.env.COOKIE_SECURE === 'true',
     trustProxy: trustProxy(process.env.TRUST_PROXY),
+    // The in-browser shell can be turned off entirely on hosts that must not offer it.
+    terminalEnabled: process.env.TERMINAL_ENABLED !== 'false',
     // Rootless Docker and Podman expose the same API on another socket.
     dockerSocketPath:
         process.env.DOCKER_SOCKET_PATH ||

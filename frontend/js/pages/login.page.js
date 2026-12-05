@@ -1,7 +1,10 @@
 import '../theme.js';
 import { checkSetupStatusRequest, loginRequest } from '../api/auth.api.js';
 import { getToken, saveToken } from '../auth.store.js';
+import { showHttpsWarning } from '../components/https-warning.js';
 import { bindPasswordToggle } from '../components/password-toggle.js';
+
+showHttpsWarning();
 
 if (getToken()) {
     window.location.href = 'index.html';

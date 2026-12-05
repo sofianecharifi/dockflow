@@ -8,9 +8,12 @@ import {
     updateUserProfile,
 } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
+import { showHttpsWarning } from '../components/https-warning.js';
 import { openConfirmationModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { applyTheme } from '../theme.js';
+
+showHttpsWarning();
 
 const ROLE_LABELS = { admin: 'Administrateur', user: 'Consultation seule' };
 const $ = (id) => document.getElementById(id);

@@ -150,6 +150,14 @@
                 </button>
             </div>
         </div>
+        <form id="terminal-unlock" class="mx-auto max-w-sm px-5 py-10" hidden>
+            <h3 class="font-semibold">Confirmez votre mot de passe</h3>
+            <p class="mt-1 text-sm leading-relaxed text-muted">Un terminal donne un accès complet au conteneur. Votre mot de passe reste valable 10 minutes pour en ouvrir d’autres.</p>
+            <label for="terminal-password" class="label mt-5">Mot de passe</label>
+            <input type="password" id="terminal-password" class="input" autocomplete="current-password" required>
+            <p id="terminal-unlock-error" class="field-error mt-2" role="alert" hidden></p>
+            <button type="submit" class="btn btn-primary mt-5 w-full">Ouvrir le terminal</button>
+        </form>
         <div id="terminal-screen" class="terminal-screen h-[65vh] bg-ink p-2"></div>
     </dialog>
 

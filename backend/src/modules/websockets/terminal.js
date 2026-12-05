@@ -1,14 +1,18 @@
 // Interactive shell in a container, for admins: a Docker exec with a TTY, bridged to the
 // socket. One terminal per socket; opening another closes the previous one.
 const { StringDecoder } = require('node:string_decoder');
+const { terminalEnabled } = require('../../config/env');
 const docker = require('../../lib/docker');
 const { isContainerId } = require('../../lib/validate');
 const activity = require('../activity/activity.service');
+const { verifyElevationToken } = require('../auth/tokens');
 const containers = require('../containers/containers.service');
 
 // bash when the image has it, sh otherwise (Alpine, BusyBox, slim images).
 const SHELL = ['sh', '-c', 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'];
 const MAX_SIZE = 500;
+// A forgotten terminal does not stay open: it closes after this long without a keystroke.
+const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
 
 function clampSize(value, fallback) {
     const number = Number(value);
@@ -47,17 +51,42 @@ function describeError(err) {
 function handleTerminal(socket) {
     let session = null;
     let generation = 0;
+    let idleTimer = null;
 
     const close = () => {
         generation++;
+        clearTimeout(idleTimer);
         session?.stream.destroy();
         session = null;
     };
 
-    socket.on('terminal-open', async ({ id, cols, rows } = {}) => {
+    const resetIdleTimer = () => {
+        clearTimeout(idleTimer);
+        idleTimer = setTimeout(() => {
+            socket.emit('terminal-exit', {
+                message: 'Terminal fermé après 15 minutes d’inactivité.',
+            });
+            close();
+        }, IDLE_TIMEOUT_MS);
+        idleTimer.unref();
+    };
+
+    socket.on('terminal-open', async ({ id, cols, rows, elevation } = {}) => {
         close();
+        if (!terminalEnabled) {
+            socket.emit('terminal-exit', { message: 'Le terminal est désactivé sur ce serveur.' });
+            return;
+        }
         if (socket.data.user.role !== 'admin') {
             socket.emit('terminal-exit', { message: 'Accès réservé aux administrateurs.' });
+            return;
+        }
+        // A stolen or forgotten session is not enough: the password was typed minutes ago.
+        if (!verifyElevationToken(elevation, socket.data.user.id)) {
+            socket.emit('terminal-exit', {
+                code: 'elevation-required',
+                message: 'Confirmez votre mot de passe pour ouvrir un terminal.',
+            });
             return;
         }
         if (!isContainerId(id)) {
@@ -73,6 +102,7 @@ function handleTerminal(socket) {
                 return;
             }
             session = opened;
+            resetIdleTimer();
             // Multi-byte characters can be split across chunks: decode them whole.
             const decoder = new StringDecoder('utf8');
             opened.stream.on('data', (chunk) =>
@@ -81,6 +111,7 @@ function handleTerminal(socket) {
             opened.stream.on('error', () => {});
             opened.stream.on('close', () => {
                 if (session === opened) {
+                    clearTimeout(idleTimer);
                     session = null;
                     socket.emit('terminal-exit', {});
                 }
@@ -97,6 +128,7 @@ function handleTerminal(socket) {
     socket.on('terminal-input', (data) => {
         if (session && typeof data === 'string') {
             session.stream.write(data);
+            resetIdleTimer();
         }
     });
 

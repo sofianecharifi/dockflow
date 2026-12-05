@@ -24,6 +24,13 @@ function createApp() {
     if (nodeEnv !== 'test') {
         app.use(morgan(nodeEnv === 'production' ? 'tiny' : 'dev'));
     }
+    // Once DockFlow is reached over HTTPS, browsers must never fall back to plain HTTP.
+    app.use((req, res, next) => {
+        if (req.secure) {
+            res.set('Strict-Transport-Security', 'max-age=15552000');
+        }
+        next();
+    });
     app.use(express.json());
     app.use(cookieParser());
 
