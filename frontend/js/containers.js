@@ -1,5 +1,7 @@
 // Pure list logic of the dashboard: search and Compose grouping. No DOM, so it is unit-tested.
 
+import { describeStatus } from './format.js';
+
 /** Whether a container matches the search box: its name, image or Compose project. */
 export function containerMatches(container, search) {
     const term = search.trim().toLowerCase();
@@ -62,4 +64,13 @@ const RESTART_POLICIES = {
 /** The restart policy in words. */
 export function describeRestartPolicy(name) {
     return RESTART_POLICIES[name] ?? name;
+}
+
+/**
+ * Whether a container needs someone to look at it: exited on an error, dead, restarting in a
+ * loop or failing its health check. Stopped on purpose and paused are not failures.
+ */
+export function isFailing({ state, status = '' }) {
+    if (state === 'running') return status.endsWith('(unhealthy)');
+    return state === 'restarting' || describeStatus(state, status).tone === 'fail';
 }

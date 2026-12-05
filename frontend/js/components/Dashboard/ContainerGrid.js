@@ -1,7 +1,8 @@
 import { getContainers } from '../../api/containers.api.js';
-import { containerMatches, groupByProject } from '../../containers.js';
+import { containerMatches, groupByProject, isFailing } from '../../containers.js';
 import { describeStatus, formatBytes } from '../../format.js';
 import { createContainerRow, createEmptyRow, createGroupRow, setGroupCount } from '../row.js';
+import { showFailingCount } from './tab-status.js';
 
 const COLLAPSED_KEY = 'dockflow_collapsed_projects';
 
@@ -126,6 +127,7 @@ export class ContainerGrid {
     }
 
     updateSummary() {
+        showFailingCount(this.allContainers.filter(isFailing).length);
         if (!this.summary) return;
         const total = this.allContainers.length;
         const running = this.allContainers.filter((c) => c.state === 'running').length;
@@ -267,6 +269,8 @@ export class ContainerGrid {
             this.fillStats(row, container);
             this.panel?.update(this.allContainers[index]);
         }
+        // A health check failing changes the status, not the state.
+        showFailingCount(this.allContainers.filter(isFailing).length);
         if (changed) {
             this.updateSummary();
             // Live data does not animate: a container stuck in a restart loop changes state

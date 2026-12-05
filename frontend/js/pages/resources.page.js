@@ -2,6 +2,7 @@ import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
+import { setReachable, watchConnection } from '../components/offline.js';
 import { showToast } from '../components/toast.js';
 import { formatBytes, formatDay, formatTime } from '../format.js';
 import { linePath, nearestIndex, niceBytes, niceCeil, timeTicks } from '../metrics-chart.js';
@@ -21,6 +22,7 @@ const RANGE_WORDS = {
     '7d': 'les 7 derniers jours',
 };
 const REFRESH_MS = 60_000;
+const RETRY_MS = 5000;
 const HEIGHT = 168;
 const MARGIN = { top: 10, right: 10, bottom: 24, left: 60 };
 const SVG = 'http://www.w3.org/2000/svg';
@@ -86,6 +88,7 @@ class ResourcesPage {
         this.tooltip = document.getElementById('chart-tooltip');
 
         initHeader();
+        watchConnection([document.querySelector('main')]);
         this.initRange();
         this.picker.addEventListener('click', (event) => {
             const chip = event.target.closest('button[data-name]');
@@ -135,6 +138,17 @@ class ResourcesPage {
         try {
             this.data = await apiJson(`/api/containers/history?range=${this.range}`);
         } catch (error) {
+            // fetch only throws a TypeError when no answer came back: the server is out of reach.
+            if (error instanceof TypeError || !navigator.onLine) {
+                setReachable(false);
+                // Retry sooner than the regular refresh, once at a time.
+                this.retry ??= setTimeout(() => {
+                    this.retry = null;
+                    this.load();
+                }, RETRY_MS);
+                // The banner says it: the charts already shown stay, greyed out.
+                if (this.data) return;
+            }
             // A failed background refresh keeps the charts already shown.
             if (this.data) {
                 showToast(`L’historique n’a pas pu être actualisé : ${error.message}`, 'error');
@@ -150,6 +164,7 @@ class ResourcesPage {
             );
             return;
         }
+        setReachable(true);
         this.data.end = Math.floor(Date.now() / 1000);
         this.pickDefaults();
         this.render();

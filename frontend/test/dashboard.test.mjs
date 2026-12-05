@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { activityDescription } from '../js/activity.js';
-import { containerMatches, groupByProject } from '../js/containers.js';
+import { containerMatches, groupByProject, isFailing } from '../js/containers.js';
 import { formatAge, formatDay } from '../js/format.js';
 import { isErrorLine, lineMatches, splitLines } from '../js/logs.js';
 import { formatSpan, historyWindow, sparkPaths } from '../js/sparkline.js';
@@ -151,4 +151,18 @@ test('resources charts: round axis tops, clock-aligned ticks, nearest sample, br
     assert.equal(linePath([0, 60, 120], [1, 2, 3], x, y, 120), 'M0.0,1.0L10.0,2.0L20.0,3.0');
     assert.equal(linePath([0, 60, 120], [1, null, 3], x, y, 120), 'M0.0,1.0h1.5M20.0,3.0h1.5');
     assert.equal(linePath([0, 60, 600, 660], [1, 2, 3, 4], x, y, 120), 'M0.0,1.0L10.0,2.0M20.0,3.0L30.0,4.0');
+});
+
+test('failing containers: error exits, dead, restart loops and unhealthy ones', () => {
+    const failing = (state, status) => isFailing({ state, status });
+    assert.ok(failing('exited', 'Exited (3) 2 minutes ago'));
+    assert.ok(failing('dead', ''));
+    assert.ok(failing('restarting', 'Restarting (1) 5 seconds ago'));
+    assert.ok(failing('running', 'Up 3 hours (unhealthy)'));
+    assert.ok(!failing('running', 'Up 3 hours (healthy)'));
+    assert.ok(!failing('running', 'Up 10 seconds (health: starting)'));
+    assert.ok(!failing('exited', 'Exited (0) 1 hour ago'));
+    assert.ok(!failing('exited', 'Exited (137) 1 hour ago'));
+    assert.ok(!failing('paused', 'Up 2 hours (Paused)'));
+    assert.ok(!failing('created', 'Created'));
 });

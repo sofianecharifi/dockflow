@@ -510,6 +510,26 @@
         color: var(--color-warn);
     }
 
+    /* Server out of reach: under the header, over the last data shown, greyed out. */
+    .offline-banner {
+        padding: 0.375rem 1rem;
+        border-top: 1px solid color-mix(in srgb, var(--color-warn) 35%, transparent);
+        background: color-mix(in srgb, var(--color-warn) 12%, var(--color-ink));
+        color: var(--color-warn);
+        font-size: 0.8125rem;
+        text-align: center;
+    }
+    .offline-banner:empty {
+        display: none;
+    }
+    .stale {
+        opacity: 0.45;
+        filter: grayscale(1);
+        transition:
+            opacity var(--duration-base),
+            filter var(--duration-base);
+    }
+
     /* A short fact attached to a name, such as "update available". */
     .badge {
         flex-shrink: 0;

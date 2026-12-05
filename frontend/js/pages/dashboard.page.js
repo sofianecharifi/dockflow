@@ -8,6 +8,7 @@ import { LogsView } from '../components/Dashboard/LogsView.js';
 import { TerminalDialog } from '../components/Dashboard/TerminalDialog.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
+import { watchConnection } from '../components/offline.js';
 
 showHttpsWarning();
 
@@ -38,6 +39,10 @@ async function start() {
         return;
     }
     initHeader();
+    watchConnection([
+        document.querySelector('[aria-labelledby="host-name"]'),
+        document.querySelector('main'),
+    ]);
 
     const grid = new ContainerGrid();
     const panel = new ContainerPanel();
