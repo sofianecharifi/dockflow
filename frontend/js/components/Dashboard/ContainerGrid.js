@@ -102,6 +102,16 @@ export class ContainerGrid {
                 nodes.push(row);
             }
         }
+        // The first list after the skeleton fades in row by row; later renders stay still.
+        if (this.grid.hasAttribute('aria-busy')) {
+            for (const [i, node] of nodes.entries()) {
+                node.style.setProperty('--enter-index', Math.min(i, 12));
+            }
+            this.grid.dataset.entering = '';
+            setTimeout(() => {
+                delete this.grid.dataset.entering;
+            }, 900);
+        }
         this.grid.replaceChildren(...nodes);
         this.grid.removeAttribute('aria-busy');
         // Running dots light up one after the other on the first load (see .boot in the CSS).
@@ -250,6 +260,7 @@ export class ContainerGrid {
                 // Running and stopped rows offer different actions: rebuild the row.
                 const newRow = createContainerRow(container);
                 newRow.hidden = row.hidden;
+                newRow.dataset.changed = '';
                 row.replaceWith(newRow);
                 row = newRow;
             }
