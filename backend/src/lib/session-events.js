@@ -4,9 +4,12 @@ const { EventEmitter } = require('node:events');
 
 const sessionEvents = new EventEmitter();
 
-/** Announces that the sessions of `userId` are no longer valid as they were. */
-function revokeLiveSessions(userId) {
-    sessionEvents.emit('revoked', Number(userId));
+/**
+ * Announces that the sessions of `userId` are no longer valid as they were: only session `sid`
+ * when given, else all of them except `keepSid`.
+ */
+function revokeLiveSessions(userId, sid = null, keepSid = null) {
+    sessionEvents.emit('revoked', Number(userId), sid, keepSid);
 }
 
 module.exports = { sessionEvents, revokeLiveSessions };

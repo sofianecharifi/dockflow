@@ -57,11 +57,8 @@ function revokeAccessTokens(id) {
     revokeLiveSessions(id);
 }
 
-function revokeSessions(id, keepTokenHash = null) {
-    db.prepare('DELETE FROM refresh_tokens WHERE user_id = ? AND token_hash IS NOT ?').run(
-        id,
-        keepTokenHash,
-    );
+function revokeSessions(id) {
+    db.prepare('DELETE FROM refresh_tokens WHERE user_id = ?').run(id);
 }
 
 /** Returns false when no user has this id. An empty password leaves it unchanged. */

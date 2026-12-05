@@ -88,6 +88,19 @@
                 <button type="submit" class="btn btn-primary">Changer le mot de passe</button>
             </form>
         </section>
+        <section id="sessions" class="grid gap-x-10 gap-y-5 border-t border-line py-8 md:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby="sessions-title">
+            <div>
+                <h2 id="sessions-title" class="font-semibold">Sessions actives</h2>
+                <p class="mt-1 text-sm text-muted">Les appareils connectés à votre compte. Déconnectez ceux que vous ne reconnaissez pas.</p>
+            </div>
+            <div class="max-w-xl">
+                <ul id="sessions-list" class="divide-y divide-line rounded-md border border-line" aria-busy="true">
+                    <li class="px-4 py-3"><span class="skeleton w-1/2"></span></li>
+                </ul>
+                <button type="button" id="revoke-other-sessions" class="btn btn-secondary mt-4" hidden>Déconnecter les autres appareils</button>
+            </div>
+        </section>
+
         <section id="display" class="grid gap-x-10 gap-y-5 border-t border-line py-8 md:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby="display-title">
             <div>
                 <h2 id="display-title" class="font-semibold">Affichage</h2>

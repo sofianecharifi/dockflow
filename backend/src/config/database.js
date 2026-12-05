@@ -74,4 +74,13 @@ if (!userColumns.some((column) => column.name === 'token_version')) {
     db.exec('ALTER TABLE users ADD COLUMN token_version INTEGER NOT NULL DEFAULT 0');
 }
 
+// Added later: what a person sees in their list of active sessions. A session keeps its row
+// (and id) across refreshes; only its token is rotated.
+const tokenColumns = db.prepare('PRAGMA table_info(refresh_tokens)').all();
+for (const column of ['user_agent', 'ip', 'last_used_at']) {
+    if (!tokenColumns.some((c) => c.name === column)) {
+        db.exec(`ALTER TABLE refresh_tokens ADD COLUMN ${column} TEXT`);
+    }
+}
+
 module.exports = db;

@@ -21,9 +21,14 @@ browser, as a desktop app (Tauri) and as an Android app (Capacitor). The Android
 docker compose up -d
 ```
 
-Open `http://<host>:3000`. On first launch you create the administrator account.
+Open `http://<host>:3000`. On first launch you create the administrator account, with the setup
+code DockFlow prints in its logs until that account exists:
 
-The SQLite database (users, sessions, signing secret, journal, 24 hours of host metrics) lives
+```bash
+docker compose logs dockflow | grep "Setup code"
+```
+
+The SQLite database (users, sessions, signing secret, a month of journal, 24 hours of host metrics) lives
 in `./backend/db`.
 
 Update checks ask the registry for the current digest of each image every 6 hours, with the
@@ -82,7 +87,14 @@ trusted network or behind HTTPS, and keep the number of admin accounts small.
 
 - Rights are read from the database on every request: a deleted or demoted user loses access
   at once, and their open connections (logs, terminals) are cut.
-- A new password signs the account out of every other session.
+- A new password signs the account out of every other session. The account page lists the
+  signed-in devices, and signs out one or all of the others at once.
+- Five wrong passwords lock an account for 15 minutes, whatever the IP (on top of 10 attempts
+  per IP every 15 minutes). Sign-ins, failures and locks are written to the journal, which keeps
+  30 days.
+- The setup code stops a stranger who reaches a fresh install first from claiming it.
+- Pages carry a strict Content-Security-Policy (only DockFlow's own scripts run, no framing),
+  `X-Content-Type-Options`, `Referrer-Policy` and `X-Frame-Options`.
 - Opening a terminal asks for the password again (valid 10 minutes); a terminal closes after
   15 minutes without a keystroke, and every shell opened is written to the journal. Set
   `TERMINAL_ENABLED=false` to remove the feature.

@@ -209,11 +209,11 @@ class ResourcesPage {
 
     renderPicker() {
         const full = this.selected.size >= MAX_SERIES;
-        document.getElementById('picker-count').textContent = this.data.series.length
-            ? `(${this.selected.size} sur ${MAX_SERIES} au plus)`
-            : '';
         // Selected containers with no sample in this range stay listed, so they can be removed.
         const names = new Set([...this.data.series.map((s) => s.name), ...this.selected.keys()]);
+        document.getElementById('picker-count').textContent = names.size
+            ? `(${this.selected.size} sur ${MAX_SERIES} au plus)`
+            : '';
         this.picker.replaceChildren(
             ...[...names].map((name) => {
                 const chip = element('button', 'chip');

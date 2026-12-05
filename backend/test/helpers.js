@@ -2,6 +2,7 @@
 require('./env');
 const { once } = require('node:events');
 const { after } = require('node:test');
+const { currentSetupCode } = require('../src/modules/auth/auth.service');
 const { createServer } = require('../src/server');
 
 /**
@@ -36,10 +37,15 @@ async function startServer() {
 
 const ADMIN = { email: 'admin@example.com', password: 'admin-password' };
 
+/** The setup request body: the admin's credentials and the code the server logs. */
+function setupBody() {
+    return { ...ADMIN, code: currentSetupCode() };
+}
+
 async function setupAndLogin(request, credentials = ADMIN) {
-    await request('POST', '/auth/setup', { body: ADMIN });
+    await request('POST', '/auth/setup', { body: setupBody() });
     const res = await request('POST', '/auth/login', { body: credentials });
     return { token: res.body.token, cookie: res.cookie };
 }
 
-module.exports = { startServer, setupAndLogin, ADMIN };
+module.exports = { startServer, setupAndLogin, setupBody, ADMIN };
