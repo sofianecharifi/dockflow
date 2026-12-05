@@ -37,3 +37,15 @@ test('container routes', async (t) => {
         }
     });
 });
+
+test('report an unreachable Docker as a 503', async (t) => {
+    const docker = require('../../src/lib/docker');
+    t.mock.method(docker, 'request', async () => {
+        throw Object.assign(new Error('connect ENOENT /var/run/docker.sock'), { code: 'ENOENT' });
+    });
+    const request = await startServer();
+    const admin = await setupAndLogin(request);
+    const res = await request('GET', '/containers', { token: admin.token });
+    assert.equal(res.status, 503);
+    assert.equal(res.body.code, 'docker_unavailable');
+});

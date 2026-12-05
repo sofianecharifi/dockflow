@@ -5,6 +5,25 @@ const updates = require('./updates.service');
 
 const path = (id, action = 'json') => `/containers/${encodeURIComponent(id)}/${action}`;
 
+/**
+ * Docker lists a published port once per address family (0.0.0.0 and ::). People care about
+ * the port, not the family: one entry each, published ones first, in port order.
+ */
+function toPorts(ports = []) {
+    const unique = new Map();
+    for (const { PrivatePort, PublicPort, Type } of ports) {
+        const key = `${PublicPort ?? ''}:${PrivatePort}/${Type}`;
+        if (!unique.has(key)) {
+            unique.set(key, { private: PrivatePort, public: PublicPort ?? null, type: Type });
+        }
+    }
+    const order = (port) => [port.public === null ? 1 : 0, port.public ?? 0, port.private];
+    return [...unique.values()].sort((a, b) => {
+        const [x, y] = [order(a), order(b)];
+        return x[0] - y[0] || x[1] - y[1] || x[2] - y[2];
+    });
+}
+
 function toSummary(container) {
     const labels = container.Labels ?? {};
     return {
@@ -17,6 +36,57 @@ function toSummary(container) {
         project: labels['com.docker.compose.project'] ?? null,
         service: labels['com.docker.compose.service'] ?? null,
         updateAvailable: updates.updateAvailable(container),
+        ports: toPorts(container.Ports),
+    };
+}
+
+/**
+ * What the container panel shows. Environment variables are listed by name only: their values
+ * often hold passwords and tokens, and every account, read-only ones included, can open it.
+ */
+async function details(id) {
+    const info = await withContainer(() => docker.request('GET', path(id)));
+    const labels = info.Config.Labels ?? {};
+    const ports = [];
+    for (const [key, bindings] of Object.entries(info.NetworkSettings?.Ports ?? {})) {
+        const [privatePort, type] = key.split('/');
+        for (const binding of bindings ?? [{}]) {
+            ports.push({
+                PrivatePort: Number(privatePort),
+                PublicPort: Number(binding.HostPort) || undefined,
+                Type: type,
+            });
+        }
+    }
+    return {
+        id: info.Id,
+        name: info.Name.replace(/^\//, ''),
+        image: info.Config.Image,
+        imageId: info.Image,
+        state: info.State.Status,
+        exitCode: info.State.ExitCode,
+        startedAt: info.State.StartedAt,
+        finishedAt: info.State.FinishedAt,
+        createdAt: info.Created,
+        restartCount: info.RestartCount,
+        restartPolicy: info.HostConfig?.RestartPolicy?.Name || 'no',
+        health: info.State.Health?.Status ?? null,
+        command: [...(info.Config.Entrypoint ?? []), ...(info.Config.Cmd ?? [])].join(' '),
+        project: labels['com.docker.compose.project'] ?? null,
+        service: labels['com.docker.compose.service'] ?? null,
+        ports: toPorts(ports),
+        networks: Object.entries(info.NetworkSettings?.Networks ?? {}).map(([name, network]) => ({
+            name,
+            ip: network.IPAddress || null,
+        })),
+        mounts: (info.Mounts ?? []).map((mount) => ({
+            type: mount.Type,
+            name: mount.Name ?? null,
+            source: mount.Type === 'volume' ? null : mount.Source,
+            destination: mount.Destination,
+            readOnly: mount.RW === false,
+        })),
+        env: (info.Config.Env ?? []).map((entry) => entry.split('=')[0]).sort(),
     };
 }
 
@@ -302,6 +372,7 @@ function watchContainerEvents(onChange) {
 
 module.exports = {
     list,
+    details,
     listWithStats,
     nameOf,
     invalidateCaches,
