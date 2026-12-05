@@ -36,14 +36,14 @@ export async function checkSetupStatusRequest() {
     return data;
 }
 
-export async function setupAdminRequest(email, password) {
+export async function setupAdminRequest(email, password, code) {
     const response = await fetch(`${API_BASE}/api/auth/setup`, {
         method: 'POST',
         headers: {
             'Content-Type': 'application/json',
         },
         credentials: 'include',
-        body: JSON.stringify({ email, password }),
+        body: JSON.stringify({ email, password, code }),
     });
 
     const data = await response.json();

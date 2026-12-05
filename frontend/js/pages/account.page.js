@@ -11,6 +11,8 @@ import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
 import { openConfirmationModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
+import { describeDevice } from '../device.js';
+import { formatDay, formatTime } from '../format.js';
 import { applyTheme } from '../theme.js';
 
 showHttpsWarning();
@@ -61,6 +63,7 @@ class AccountPage {
         initHeader();
         this.initProfile();
         this.initPassword();
+        this.initSessions();
         this.initDisplay();
         this.initUsers();
         this.initDeleteAccount();
@@ -122,6 +125,89 @@ class AccountPage {
                 }
             });
         });
+    }
+
+    initSessions() {
+        $('revoke-other-sessions').addEventListener('click', (event) => {
+            busy(event.currentTarget, 'Déconnexion…', () =>
+                this.revokeSessions('/api/auth/sessions'),
+            );
+        });
+        $('sessions-list').addEventListener('click', (event) => {
+            const button = event.target.closest('button[data-session]');
+            if (!button) return;
+            busy(button, 'Déconnexion…', () =>
+                this.revokeSessions(`/api/auth/sessions/${button.dataset.session}`),
+            );
+        });
+        this.loadSessions();
+    }
+
+    async revokeSessions(path) {
+        try {
+            const { message } = await apiJson(path, { method: 'DELETE' });
+            showToast(message, 'success');
+        } catch (error) {
+            showToast(error.message, 'error');
+        }
+        await this.loadSessions();
+    }
+
+    async loadSessions() {
+        const list = $('sessions-list');
+        let sessions;
+        try {
+            sessions = await apiJson('/api/auth/sessions');
+        } catch (error) {
+            list.replaceChildren(
+                Object.assign(document.createElement('li'), {
+                    className: 'px-4 py-3 text-sm text-muted',
+                    textContent: `Les sessions n’ont pas pu être chargées : ${error.message}`,
+                }),
+            );
+            return;
+        }
+        list.removeAttribute('aria-busy');
+        list.replaceChildren(
+            ...sessions.map((session) => {
+                const item = document.createElement('li');
+                item.className = 'flex items-center gap-4 px-4 py-3';
+                const text = document.createElement('div');
+                text.className = 'min-w-0 flex-1';
+                const name = document.createElement('p');
+                name.className = 'flex flex-wrap items-center gap-x-2 text-sm font-medium';
+                name.textContent = describeDevice(session.userAgent);
+                if (session.current) {
+                    const badge = document.createElement('span');
+                    badge.className = 'text-xs font-normal text-run';
+                    badge.textContent = 'Cet appareil';
+                    name.append(badge);
+                }
+                const used = Date.parse(session.lastUsedAt ?? `${session.createdAt}Z`);
+                const detail = document.createElement('p');
+                detail.className = 'mt-0.5 text-xs text-muted';
+                detail.textContent = [
+                    session.ip,
+                    Number.isNaN(used)
+                        ? null
+                        : `actif ${formatDay(used).toLowerCase()} à ${formatTime(used)}`,
+                ]
+                    .filter(Boolean)
+                    .join(', ');
+                text.append(name, detail);
+                item.append(text);
+                if (!session.current) {
+                    const button = document.createElement('button');
+                    button.type = 'button';
+                    button.className = 'btn btn-ghost btn-sm';
+                    button.dataset.session = session.id;
+                    button.textContent = 'Déconnecter';
+                    item.append(button);
+                }
+                return item;
+            }),
+        );
+        $('revoke-other-sessions').hidden = !sessions.some((s) => !s.current);
     }
 
     initDisplay() {

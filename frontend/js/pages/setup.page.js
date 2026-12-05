@@ -42,7 +42,7 @@ form.addEventListener('submit', async (e) => {
     submit.disabled = true;
     submit.textContent = 'Création…';
     try {
-        await setupAdminRequest(form.email.value, password);
+        await setupAdminRequest(form.email.value, password, form.code.value);
         window.location.href = 'login.html?setup=done';
     } catch (err) {
         showError(err.message || 'Le compte n’a pas pu être créé. Réessayez.');

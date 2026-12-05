@@ -43,9 +43,12 @@ test('storage, activity and history routes', async (t) => {
     await t.test('journal the actions, newest first, with the author', async () => {
         const res = await request('GET', '/activity', { token: memberToken });
         assert.equal(res.status, 200);
-        assert.equal(res.body[0].action, 'user.create');
-        assert.equal(res.body[0].target, 'membre');
-        assert.equal(res.body[0].username, 'Admin');
+        // The member's own sign-in came after; the admin created the account before it.
+        assert.equal(res.body[0].action, 'auth.login');
+        assert.equal(res.body[0].username, 'membre');
+        assert.equal(res.body[1].action, 'user.create');
+        assert.equal(res.body[1].target, 'membre');
+        assert.equal(res.body[1].username, 'Admin');
     });
 
     await t.test('page through the journal', async () => {

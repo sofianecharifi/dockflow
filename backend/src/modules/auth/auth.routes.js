@@ -22,5 +22,8 @@ router.put('/profile', requireAuth, auth.updateMe);
 router.put('/password', requireAuth, auth.changePassword);
 router.post('/elevate', credentialsLimit, requireAuth, auth.elevate);
 router.delete('/me', requireAuth, auth.deleteMe);
+router.get('/sessions', requireAuth, auth.listSessions);
+router.delete('/sessions', requireAuth, auth.revokeSession);
+router.delete('/sessions/:id', requireAuth, auth.revokeSession);
 
 module.exports = router;

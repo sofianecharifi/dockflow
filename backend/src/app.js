@@ -24,8 +24,19 @@ function createApp() {
     if (nodeEnv !== 'test') {
         app.use(morgan(nodeEnv === 'production' ? 'tiny' : 'dev'));
     }
-    // Once DockFlow is reached over HTTPS, browsers must never fall back to plain HTTP.
     app.use((req, res, next) => {
+        // Only DockFlow's own files run, and no other site can frame it. Inline styles stay
+        // allowed: the terminal (xterm) and the dashboard set them from script.
+        res.set({
+            'Content-Security-Policy':
+                "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; font-src 'self'; connect-src 'self'; object-src 'none'; base-uri 'self'; form-action 'self'; frame-ancestors 'none'",
+            'X-Content-Type-Options': 'nosniff',
+            'X-Frame-Options': 'DENY',
+            'Referrer-Policy': 'no-referrer',
+            'Cross-Origin-Opener-Policy': 'same-origin',
+            'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+        });
+        // Once DockFlow is reached over HTTPS, browsers must never fall back to plain HTTP.
         if (req.secure) {
             res.set('Strict-Transport-Security', 'max-age=15552000');
         }

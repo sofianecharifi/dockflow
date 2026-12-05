@@ -19,6 +19,7 @@ function loadSecret() {
 
 const secret = loadSecret();
 const selectAuthState = db.prepare('SELECT id, role, token_version FROM users WHERE id = ?');
+const selectSession = db.prepare('SELECT 1 FROM refresh_tokens WHERE id = ? AND user_id = ?');
 
 function verify(token) {
     try {
@@ -28,9 +29,9 @@ function verify(token) {
     }
 }
 
-/** `user` needs id, role and token_version. */
-function signAccessToken(user) {
-    return jwt.sign({ id: user.id, ver: user.token_version ?? 0 }, secret, {
+/** `user` needs id, role and token_version; `sid` is the session (refresh token row). */
+function signAccessToken(user, sid) {
+    return jwt.sign({ id: user.id, ver: user.token_version ?? 0, sid }, secret, {
         expiresIn: ACCESS_TOKEN_TTL,
     });
 }
@@ -50,7 +51,11 @@ function verifyAccessToken(token) {
     if (!user || user.token_version !== (payload.ver ?? 0)) {
         return null;
     }
-    return { id: user.id, role: user.role };
+    // A session signed out from another device stops working now, not when its token expires.
+    if (payload.sid && !selectSession.get(payload.sid, user.id)) {
+        return null;
+    }
+    return { id: user.id, role: user.role, sid: payload.sid };
 }
 
 /** A short-lived proof that the user just typed their password again. */

@@ -29,15 +29,15 @@ function setupStatus(req, res) {
 }
 
 async function setup(req, res) {
-    const { email, password } = requireStrings(
+    const { email, password, code } = requireStrings(
         req.body,
-        ['email', 'password'],
-        'Email et mot de passe requis.',
+        ['email', 'password', 'code'],
+        'Email, mot de passe et code d’installation requis.',
     );
     assertEmail(email);
     assertPassword(password);
 
-    await auth.setupAdmin(email, password);
+    await auth.setupAdmin(email, password, code);
     res.status(201).json({ message: 'Compte administrateur créé.' });
 }
 
@@ -48,7 +48,7 @@ async function login(req, res) {
         'Email et mot de passe requis.',
     );
 
-    const tokens = await auth.login(email, password);
+    const tokens = await auth.login(email, password, auth.clientOf(req));
     if (!tokens) {
         throw new HttpError(401, 'Identifiants incorrects.');
     }
@@ -58,7 +58,7 @@ async function login(req, res) {
 
 function refresh(req, res) {
     const current = req.cookies[REFRESH_COOKIE];
-    const tokens = current ? auth.refresh(current) : null;
+    const tokens = current ? auth.refresh(current, auth.clientOf(req)) : null;
     if (!tokens) {
         clearRefreshCookie(req, res);
         throw new HttpError(401, 'Session invalide ou expirée.');
@@ -121,6 +121,24 @@ async function elevate(req, res) {
     res.json({ token, expiresIn: ELEVATION_TTL_SECONDS });
 }
 
+function listSessions(req, res) {
+    res.set('Cache-Control', 'no-store');
+    res.json(auth.listSessions(req.user.id, req.cookies[REFRESH_COOKIE]));
+}
+
+/** Signs out one session (`:id`) or, without an id, every session but this one. */
+function revokeSession(req, res) {
+    const sid = req.params.id === undefined ? null : Number.parseInt(req.params.id, 10);
+    if (sid !== null && !Number.isSafeInteger(sid)) {
+        throw new HttpError(400, 'Session invalide.');
+    }
+    const count = auth.revokeSession(req.user.id, sid, req.cookies[REFRESH_COOKIE]);
+    if (sid !== null && !count) {
+        throw new HttpError(404, 'Session introuvable.');
+    }
+    res.json({ message: count > 1 ? `${count} sessions déconnectées.` : 'Session déconnectée.' });
+}
+
 async function deleteMe(req, res) {
     const { password } = requireStrings(
         req.body,
@@ -143,5 +161,7 @@ module.exports = {
     updateMe,
     changePassword,
     elevate,
+    listSessions,
+    revokeSession,
     deleteMe,
 };
