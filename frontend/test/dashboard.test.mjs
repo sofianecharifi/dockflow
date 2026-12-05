@@ -4,7 +4,7 @@ import { activityDescription } from '../js/activity.js';
 import { containerMatches, groupByProject } from '../js/containers.js';
 import { formatAge, formatDay } from '../js/format.js';
 import { isErrorLine, lineMatches, splitLines } from '../js/logs.js';
-import { sparkPaths } from '../js/sparkline.js';
+import { formatSpan, historyWindow, sparkPaths } from '../js/sparkline.js';
 
 const web = { name: 'shop-web-1', image: 'nginx:1.27', project: 'shop', state: 'running' };
 const db = { name: 'shop-db-1', image: 'postgres:17', project: 'shop', state: 'exited' };
@@ -83,4 +83,29 @@ test('sparklines break on missing samples and on gaps in time', () => {
         0.2,
     );
     assert.equal(gap.line.split('M').length - 1, 2);
+});
+
+test('the day chart spans the recorded history when it is shorter than 24 hours', () => {
+    const now = 100_000;
+    // 90 minutes recorded: the chart covers those 90 minutes, not 24 hours.
+    assert.deepEqual(historyWindow([now - 5400, now - 60], now), {
+        start: now - 5400,
+        span: 5400,
+        complete: false,
+    });
+    // A few minutes are shown on a 30-minute axis rather than stretched across the chart.
+    assert.equal(historyWindow([now - 120], now).span, 1800);
+    // A full day keeps the 24-hour axis.
+    assert.deepEqual(historyWindow([now - 86_400], now), {
+        start: now - 86_400,
+        span: 86_400,
+        complete: true,
+    });
+    assert.equal(historyWindow([], now).span, 1800);
+});
+
+test('formatSpan says how much history is shown', () => {
+    assert.equal(formatSpan(45 * 60), '45 min');
+    assert.equal(formatSpan(3 * 3600), '3 h');
+    assert.equal(formatSpan(3 * 3600 + 5 * 60), '3 h 05');
 });

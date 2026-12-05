@@ -1,10 +1,9 @@
 import { apiJson } from '../../api/api.js';
 import { formatBytes } from '../../format.js';
-import { sparkPaths } from '../../sparkline.js';
+import { formatSpan, historyWindow, sparkPaths } from '../../sparkline.js';
 
 // Live view: two minutes at one sample every 2 s. Day view: the server's minute samples.
 const LIVE_LENGTH = 60;
-const DAY_SECONDS = 24 * 60 * 60;
 const DAY_REFRESH_MS = 60_000;
 const HIGH_USAGE = 85;
 const METRICS = ['cpu', 'ram', 'disk'];
@@ -60,9 +59,14 @@ export class HostPanel {
         }
         if (this.range !== 'day') return;
         const end = Math.floor(Date.now() / 1000);
-        const x = (ts) => 1 - (end - ts) / DAY_SECONDS;
+        // With less than 24 hours recorded, the chart spans what exists instead of squeezing
+        // it into the right edge of a 24-hour axis.
+        const { start, span, complete } = historyWindow(this.day.ts, end);
+        const x = (ts) => (ts - start) / span;
         // A gap of more than three samples is downtime: the line breaks instead of bridging it.
-        const maxGap = (3 * this.day.interval) / DAY_SECONDS;
+        const maxGap = (3 * this.day.interval) / span;
+        const since =
+            complete || !this.day.ts.length ? '' : `Depuis ${formatSpan(end - this.day.ts[0])} : `;
 
         for (const metric of METRICS) {
             const values = this.day[metric];
@@ -74,7 +78,7 @@ export class HostPanel {
             const known = values.filter((v) => v !== null);
             const peak = document.getElementById(`${metric}-peak`);
             peak.textContent = known.length
-                ? `Pic ${Math.max(...known)} %, moyenne ${Math.round(known.reduce((a, b) => a + b, 0) / known.length)} %`
+                ? `${since}pic ${Math.max(...known)} %, moyenne ${Math.round(known.reduce((a, b) => a + b, 0) / known.length)} %`
                 : 'Pas encore de mesure : une par minute.';
         }
     }
