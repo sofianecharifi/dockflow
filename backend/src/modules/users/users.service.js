@@ -4,6 +4,7 @@ const { HttpError } = require('../../lib/http-error');
 const { revokeLiveSessions } = require('../../lib/session-events');
 
 const BCRYPT_ROUNDS = 10;
+// Emails are stored in lower case: sign-in ignores case, and "Bob@x.fr" cannot be added twice.
 const PUBLIC_COLUMNS = 'id, email, username, role, created_at, updated_at';
 
 function hashPassword(password) {
@@ -37,7 +38,7 @@ function countAdmins() {
 function insert({ email, username, passwordHash, role }) {
     try {
         db.prepare('INSERT INTO users (email, username, password, role) VALUES (?, ?, ?, ?)').run(
-            email,
+            email.toLowerCase(),
             username,
             passwordHash,
             role,
@@ -64,7 +65,7 @@ function revokeSessions(id) {
 /** Returns false when no user has this id. An empty password leaves it unchanged. */
 async function update(id, { email, username, role, password }) {
     const fields = ['email = ?', 'username = ?', 'role = ?', 'updated_at = CURRENT_TIMESTAMP'];
-    const params = [email, username, role];
+    const params = [email.toLowerCase(), username, role];
     if (password) {
         fields.push('password = ?');
         params.push(await hashPassword(password));
@@ -91,7 +92,7 @@ function updateProfile(id, { username, email }) {
     try {
         db.prepare(
             'UPDATE users SET username = ?, email = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
-        ).run(username, email, id);
+        ).run(username, email.toLowerCase(), id);
     } catch (err) {
         throw toConflictOnDuplicateEmail(err);
     }

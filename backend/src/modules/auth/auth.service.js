@@ -99,6 +99,7 @@ async function setupAdmin(email, password, code) {
 // shortcut: kept in memory, so a restart clears it; move it to SQLite if DockFlow ever runs
 // several instances.
 const MAX_FAILURES = 5;
+const UNKNOWN_USER_HASH = bcrypt.hashSync(crypto.randomBytes(16).toString('hex'), 10);
 const LOCK_MS = 15 * 60 * 1000;
 const failures = new Map();
 
@@ -138,9 +139,14 @@ async function login(email, password, client) {
         );
     }
     const user = db
-        .prepare('SELECT id, role, password, token_version FROM users WHERE email = ?')
-        .get(email);
-    if (!user || !(await bcrypt.compare(password, user.password))) {
+        // NOCASE also finds accounts saved before emails were stored in lower case.
+        .prepare(
+            'SELECT id, role, password, token_version FROM users WHERE email = ? COLLATE NOCASE',
+        )
+        .get(email.trim());
+    // An unknown email costs a bcrypt check too: the response time does not tell it apart.
+    const matches = await bcrypt.compare(password, user?.password ?? UNKNOWN_USER_HASH);
+    if (!user || !matches) {
         noteFailure(key, user, client, now);
         return null;
     }

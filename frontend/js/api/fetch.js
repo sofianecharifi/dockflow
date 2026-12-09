@@ -6,79 +6,62 @@ if (isApp) {
     API_BASE = localStorage.getItem('dockflow_api_url');
 }
 
-let isRefreshing = false;
-let refreshSubscribers = [];
+// One refresh at a time: every request that hits a 401 meanwhile waits for the same one.
+let refreshing = null;
 
-function onRefreshed(token) {
-    for (const cb of refreshSubscribers) {
-        cb(token);
+/** Gets a new access token from the refresh cookie; resolves with it, or null if the session is gone. */
+async function refreshToken() {
+    try {
+        const res = await fetch(`${API_BASE}/api/auth/refresh`, {
+            method: 'POST',
+            credentials: 'include',
+        });
+        const data = res.ok ? await res.json() : {};
+        if (!data.token) throw new Error(`Refresh failed (${res.status})`);
+        saveToken(data.token);
+        return data.token;
+    } catch (err) {
+        console.error('Token refresh failed', err);
+        clearToken();
+        if (!window.location.href.includes('login.html')) {
+            window.location.href = 'login.html';
+        }
+        return null;
     }
-    refreshSubscribers = [];
+}
+
+// Each refresh replaces the session cookie: two tabs refreshing at once would present the same
+// one, and the server would sign the second out. The lock makes the second wait for the new one.
+function refreshOnce() {
+    refreshing ??= (
+        navigator.locks ? navigator.locks.request('dockflow-refresh', refreshToken) : refreshToken()
+    ).finally(() => {
+        refreshing = null;
+    });
+    return refreshing;
 }
 
 /**
- * Fetch wrapper that automatically adds the Authorization header
- * and attempts to refresh the token on a 401 response.
+ * Fetch wrapper that adds the Authorization header and, on a 401, refreshes the token once and
+ * retries the request.
  */
 export async function fetchWithAuth(url, options = {}) {
     const token = getToken();
-
-    // Add default headers
     options.headers = options.headers || {};
     if (token) {
         options.headers.Authorization = `Bearer ${token}`;
     }
-
-    // Always include credentials to send cookies (like refresh token)
+    // The refresh token travels in a cookie.
     options.credentials = 'include';
 
-    let response = await fetch(url, options);
-
-    // If unauthorized, try to refresh the token
-    if (response.status === 401) {
-        if (!isRefreshing) {
-            isRefreshing = true;
-            try {
-                const refreshRes = await fetch(`${API_BASE}/api/auth/refresh`, {
-                    method: 'POST',
-                    credentials: 'include',
-                });
-
-                if (!refreshRes.ok) {
-                    throw new Error('Refresh failed');
-                }
-
-                const data = await refreshRes.json();
-                if (data.token) {
-                    saveToken(data.token);
-                    onRefreshed(data.token);
-                } else {
-                    throw new Error('No token returned');
-                }
-            } catch (err) {
-                console.error('Token refresh failed', err);
-                clearToken();
-                // Redirect to login if token refresh fails completely
-                if (!window.location.href.includes('login.html')) {
-                    window.location.href = 'login.html';
-                }
-                onRefreshed(null);
-            } finally {
-                isRefreshing = false;
-            }
-        }
-
-        // Wait for the token refresh process to finish
-        const newToken = await new Promise((resolve) => {
-            refreshSubscribers.push(resolve);
-        });
-
-        if (newToken) {
-            // Update the header with the new token and retry the request
-            options.headers.Authorization = `Bearer ${newToken}`;
-            response = await fetch(url, options);
-        }
+    const response = await fetch(url, options);
+    if (response.status !== 401) {
+        return response;
     }
-
-    return response;
+    const newToken = await refreshOnce();
+    if (!newToken) {
+        return response;
+    }
+    options.headers.Authorization = `Bearer ${newToken}`;
+    return fetch(url, options);
 }

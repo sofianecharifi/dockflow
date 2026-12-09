@@ -72,9 +72,8 @@ export class DashboardSocket {
         } catch (error) {
             console.error('WebSocket re-authentication failed:', error);
         } finally {
+            // this.failures counts the attempts in a row; a successful connection resets it.
             this.reconnecting = false;
-            // Consecutive failed re-authentications; reset by a successful connection.
-            this.failures = 0;
         }
     }
 

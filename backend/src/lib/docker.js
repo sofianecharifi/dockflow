@@ -93,9 +93,16 @@ async function readJsonLines(res, onLine) {
     }
 }
 
+/** Whether an image reference names a tag or digest ("nginx:1.27", "app@sha256:…"). */
+function hasTag(image) {
+    return /[:@]/.test(image.slice(image.lastIndexOf('/') + 1));
+}
+
 /** Pulls an image and resolves once the pull is complete. A failed pull still answers 200. */
 async function pull(image) {
-    const res = await stream('POST', '/images/create', { query: { fromImage: image } });
+    // Without a tag, Docker pulls every tag of the repository; "nginx" means "nginx:latest".
+    const tag = hasTag(image) ? undefined : 'latest';
+    const res = await stream('POST', '/images/create', { query: { fromImage: image, tag } });
     await readJsonLines(res, (line) => {
         if (line.error) {
             throw new DockerError(500, line.error);
@@ -167,4 +174,4 @@ function hijack(path, body) {
     });
 }
 
-module.exports = { DockerError, request, stream, pull, hijack, readJsonLines, demuxLogs };
+module.exports = { DockerError, hasTag, request, stream, pull, hijack, readJsonLines, demuxLogs };
