@@ -56,7 +56,7 @@ function startStatsBroadcast(io) {
 
 // Desktop and mobile apps are cross-origin, so the token comes in the handshake, not a cookie.
 function authenticate(socket, next) {
-    const token = socket.handshake.auth?.token || socket.handshake.query?.token;
+    const token = socket.handshake.auth?.token;
     const user = token && verifyAccessToken(token);
     if (!user) {
         return next(new Error('Authentication error'));

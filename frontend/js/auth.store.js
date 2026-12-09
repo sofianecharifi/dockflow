@@ -1,15 +1,8 @@
-import { fetchWithAuth } from './api/fetch.js';
+import { apiJson } from './api/api.js';
 
 /**
- * In-memory auth store — token is NEVER persisted to localStorage or sessionStorage.
- * This is intentional: keeping the JWT only in RAM eliminates XSS-based token theft.
- * The token lives as long as the Tauri app window stays open.
- *
- * For cross-page navigation (login → dashboard), we use sessionStorage as a
- * short-lived bridge ONLY within the same app session. sessionStorage is:
- *   - Cleared automatically when the window/tab closes (i.e. when the Tauri app closes)
- *   - Not shared across origins or tabs
- *   - A reasonable tradeoff for a desktop app where XSS risk is minimal
+ * The access token lives in sessionStorage: it survives navigating between pages, ends with the
+ * tab or app window, and is not shared with other tabs. The refresh token is an httpOnly cookie.
  */
 
 const SESSION_KEY = 'df_session';
@@ -50,72 +43,24 @@ export function getInitials(name) {
         .substring(0, 2); // max 2 initials
 }
 
-/**
- * Fetch the authenticated user's profile.
- */
-export async function fetchUserProfile() {
-    const API_BASE = localStorage.getItem('dockflow_api_url') || '';
-    const res = await fetchWithAuth(`${API_BASE}/api/auth/me`, {
-        method: 'GET',
-    });
-
-    if (!res.ok) throw new Error('Erreur lors de la récupération du profil');
-    return res.json();
+export function fetchUserProfile() {
+    return apiJson('/api/auth/me');
 }
 
-/**
- * Update the user's profile.
- */
-export async function updateUserProfile(username, email) {
-    const API_BASE = localStorage.getItem('dockflow_api_url') || '';
-    const res = await fetchWithAuth(`${API_BASE}/api/auth/profile`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ username, email }),
-    });
-
-    if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.message || 'Erreur lors de la mise à jour du profil');
-    }
-    return res.json();
+export function updateUserProfile(username, email) {
+    return apiJson('/api/auth/profile', { method: 'PUT', body: { username, email } });
 }
 
-/**
- * Update the user's password.
- */
+/** The other sessions are signed out; this one continues with the new token. */
 export async function updatePassword(currentPassword, newPassword) {
-    const API_BASE = localStorage.getItem('dockflow_api_url') || '';
-    const res = await fetchWithAuth(`${API_BASE}/api/auth/password`, {
+    const data = await apiJson('/api/auth/password', {
         method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ currentPassword, newPassword }),
+        body: { currentPassword, newPassword },
     });
-
-    if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.message || 'Erreur lors de la mise à jour du mot de passe');
-    }
-    const data = await res.json();
-    // The other sessions are signed out; this one continues with the new token.
     if (data.token) saveToken(data.token);
     return data;
 }
 
-/**
- * Delete the user's account.
- */
-export async function deleteAccount(password) {
-    const API_BASE = localStorage.getItem('dockflow_api_url') || '';
-    const res = await fetchWithAuth(`${API_BASE}/api/auth/me`, {
-        method: 'DELETE',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ password }),
-    });
-
-    if (!res.ok) {
-        const errorData = await res.json();
-        throw new Error(errorData.message || 'Erreur lors de la suppression du compte');
-    }
-    return res.json();
+export function deleteAccount(password) {
+    return apiJson('/api/auth/me', { method: 'DELETE', body: { password } });
 }

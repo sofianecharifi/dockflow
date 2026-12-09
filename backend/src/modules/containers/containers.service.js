@@ -241,6 +241,27 @@ function endpointConfig(network, oldShortId) {
 }
 
 /**
+ * The container's config without what it inherited from its image (env, labels, command…), so
+ * the new image brings its own defaults: a PATH or version variable from the old image would
+ * otherwise outlive the update. A value set to exactly the image's default goes as well.
+ */
+function ownConfig(config, imageConfig, shortId) {
+    const own = { ...config };
+    const same = (a, b) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+    for (const key of ['Cmd', 'Entrypoint', 'WorkingDir', 'User', 'Healthcheck']) {
+        if (same(own[key], imageConfig[key])) delete own[key];
+    }
+    const imageEnv = new Set(imageConfig.Env ?? []);
+    own.Env = (own.Env ?? []).filter((entry) => !imageEnv.has(entry));
+    own.Labels = Object.fromEntries(
+        Object.entries(own.Labels ?? {}).filter(([k, v]) => imageConfig.Labels?.[k] !== v),
+    );
+    // Docker sets the hostname to the short id: the new container gets its own.
+    if (own.Hostname === shortId) delete own.Hostname;
+    return own;
+}
+
+/**
  * Pulls the image and recreates the container with the same config and networks.
  * The old container is only renamed until the new one runs, so any failure is rolled back.
  */
@@ -256,6 +277,11 @@ async function pullAndRecreate(id) {
     if (isOwnContainer(info.Id)) {
         throw new HttpError(409, 'DockFlow ne peut pas recréer son propre conteneur.');
     }
+
+    // The image the container runs, by id: unknown, nothing is left out of the config.
+    const oldImage = await docker
+        .request('GET', `/images/${encodeURIComponent(info.Image)}/json`)
+        .catch(() => null);
 
     await docker.pull(image);
     await updates.markPulled(image);
@@ -276,7 +302,7 @@ async function pullAndRecreate(id) {
         ({ Id: createdId } = await docker.request('POST', '/containers/create', {
             query: { name },
             body: {
-                ...info.Config,
+                ...ownConfig(info.Config, oldImage?.Config ?? {}, shortId),
                 HostConfig: info.HostConfig,
                 NetworkingConfig: firstNetwork && {
                     EndpointsConfig: {
@@ -322,7 +348,14 @@ async function openLogs(id, query, onData) {
 }
 
 async function streamLogs(id, res) {
-    const logs = await openLogs(id, { timestamps: 1 }, (type, chunk) => res.write(chunk));
+    // A slow client must not make Node hold gigabytes of logs: wait for it to drain.
+    let logs;
+    logs = await openLogs(id, { timestamps: 1 }, (type, chunk) => {
+        if (!res.write(chunk) && logs) {
+            logs.pause();
+            res.once('drain', () => logs.resume());
+        }
+    });
     res.type('text/plain');
     res.attachment(`container-${id}-logs.txt`);
     logs.on('end', () => res.end());

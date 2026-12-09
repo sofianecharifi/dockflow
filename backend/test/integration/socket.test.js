@@ -44,4 +44,13 @@ test('WebSockets', async (t) => {
         const [log] = await once(socket, 'container-logs');
         assert.deepEqual(log, { type: 'stderr', text: 'Identifiant de conteneur invalide.' });
     });
+
+    await t.test('survive terminal events sent with a null payload', async () => {
+        const socket = connect({ token: admin.token });
+        await once(socket, 'connect');
+        socket.emit('terminal-resize', null);
+        socket.emit('terminal-open', null);
+        const [exit] = await once(socket, 'terminal-exit');
+        assert.equal(exit.code, 'elevation-required');
+    });
 });

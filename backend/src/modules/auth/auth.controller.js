@@ -104,7 +104,7 @@ function updateMe(req, res) {
     assertEmail(email);
 
     users.updateProfile(req.user.id, { username, email });
-    res.json({ message: 'Profil mis à jour.', username, email });
+    res.json({ message: 'Profil mis à jour.', username, email: email.toLowerCase() });
 }
 
 async function changePassword(req, res) {

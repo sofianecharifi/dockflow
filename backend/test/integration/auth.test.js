@@ -51,6 +51,13 @@ test('auth flow', async (t) => {
         session.cookie = res.cookie;
     });
 
+    await t.test('ignores the case of the email at sign-in', async () => {
+        const res = await request('POST', '/auth/login', {
+            body: { ...ADMIN, email: ADMIN.email.toUpperCase() },
+        });
+        assert.equal(res.status, 200);
+    });
+
     await t.test('protects /me and never returns the password hash', async () => {
         assert.equal((await request('GET', '/auth/me')).status, 401);
         assert.equal((await request('GET', '/auth/me', { token: 'garbage' })).status, 401);

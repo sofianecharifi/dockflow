@@ -71,7 +71,9 @@ function handleTerminal(socket) {
         idleTimer.unref();
     };
 
-    socket.on('terminal-open', async ({ id, cols, rows, elevation } = {}) => {
+    // A client may send anything, null included: a throw here would stop the whole server.
+    socket.on('terminal-open', async (data) => {
+        const { id, cols, rows, elevation } = data ?? {};
         close();
         if (!terminalEnabled) {
             socket.emit('terminal-exit', { message: 'Le terminal est désactivé sur ce serveur.' });
@@ -132,8 +134,9 @@ function handleTerminal(socket) {
         }
     });
 
-    socket.on('terminal-resize', ({ cols, rows } = {}) => {
+    socket.on('terminal-resize', (data) => {
         if (!session) return;
+        const { cols, rows } = data ?? {};
         docker
             .request('POST', `/exec/${session.execId}/resize`, {
                 query: { w: clampSize(cols, 80), h: clampSize(rows, 24) },

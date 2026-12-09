@@ -37,7 +37,7 @@ function stepName(method, path) {
  * Replaces the Docker client with a fake that records every call. `fail` names the step that
  * throws, to exercise the rollback.
  */
-function fakeDocker(t, { info = inspectInfo(), fail } = {}) {
+function fakeDocker(t, { info = inspectInfo(), image = { Config: {} }, fail } = {}) {
     const calls = [];
     t.mock.method(os, 'hostname', () => 'dockflow-host');
     t.mock.method(docker, 'pull', async (image) => {
@@ -45,7 +45,7 @@ function fakeDocker(t, { info = inspectInfo(), fail } = {}) {
     });
     t.mock.method(docker, 'request', async (method, path, options = {}) => {
         if (method === 'GET') {
-            return info;
+            return path.startsWith('/images/') ? image : info;
         }
         const step = stepName(method, path);
         calls.push({ step, path, ...options });
@@ -92,6 +92,42 @@ test('pullAndRecreate', async (t) => {
         const connect = docker.request.mock.calls.find((c) => c.arguments[1].endsWith('/connect'));
         assert.equal(connect.arguments[1], '/networks/back/connect');
         assert.equal(connect.arguments[2].body.Container, NEW_ID);
+    });
+
+    await t.test('leaves out what the container inherited from its old image', async (t) => {
+        fakeDocker(t, {
+            info: inspectInfo({
+                Image: 'sha256:old',
+                Config: {
+                    Image: 'nginx:latest',
+                    Hostname: OLD_ID.slice(0, 12),
+                    Env: ['PATH=/old/bin', 'MY_SETTING=1'],
+                    Cmd: ['nginx', '-g', 'daemon off;'],
+                    Labels: {
+                        'org.opencontainers.image.version': '1',
+                        'com.docker.compose.project': 'site',
+                    },
+                },
+            }),
+            image: {
+                Config: {
+                    Env: ['PATH=/old/bin'],
+                    Cmd: ['nginx', '-g', 'daemon off;'],
+                    Labels: { 'org.opencontainers.image.version': '1' },
+                },
+            },
+        });
+        await pullAndRecreate('web');
+
+        const create = docker.request.mock.calls.find(
+            (c) => c.arguments[1] === '/containers/create',
+        );
+        const { body } = create.arguments[2];
+        assert.deepEqual(body.Env, ['MY_SETTING=1']);
+        assert.deepEqual(body.Labels, { 'com.docker.compose.project': 'site' });
+        assert.equal(body.Cmd, undefined);
+        assert.equal(body.Hostname, undefined);
+        assert.equal(body.Image, 'nginx:latest');
     });
 
     await t.test('rolls back to the old container when the new one fails to start', async (t) => {

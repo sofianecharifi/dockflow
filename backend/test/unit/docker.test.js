@@ -42,3 +42,13 @@ test('demuxLogs passes TTY output through as stdout', () => {
         ['stdout', 'raw \x1b[32mcolored\x1b[0m output'],
     ]);
 });
+
+test('hasTag tells a bare repository from one with a tag or digest', () => {
+    const { hasTag } = require('../../src/lib/docker');
+    for (const image of ['nginx', 'library/nginx', 'localhost:5000/app', 'ghcr.io/a/b']) {
+        assert.equal(hasTag(image), false, image);
+    }
+    for (const image of ['nginx:1.27', 'localhost:5000/app:v2', 'app@sha256:abc']) {
+        assert.equal(hasTag(image), true, image);
+    }
+});
