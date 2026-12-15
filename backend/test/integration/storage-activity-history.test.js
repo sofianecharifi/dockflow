@@ -23,6 +23,7 @@ test('storage, activity and history routes', async (t) => {
             ['DELETE', `/storage/images/sha256:${'a'.repeat(64)}`],
             ['POST', '/storage/images/prune'],
             ['DELETE', '/storage/volumes/data'],
+            ['POST', '/storage/volumes/data/backup'],
             ['POST', '/storage/build-cache/prune'],
         ]) {
             const res = await request(method, path, { token: memberToken });

@@ -1,3 +1,5 @@
+const path = require('node:path');
+const db = require('../../config/database');
 const docker = require('../../lib/docker');
 const { HttpError } = require('../../lib/http-error');
 const { diskUsage } = require('../system/system.service');
@@ -131,4 +133,116 @@ async function pruneBuildCache() {
     return { reclaimed: result.SpaceReclaimed ?? 0 };
 }
 
-module.exports = { overview, removeImage, pruneImages, removeVolume, pruneBuildCache, invalidate };
+// Small image with tar and gzip; the integration tests already pull it.
+const BACKUP_IMAGE = 'busybox:1.37';
+const DEFAULT_BACKUP_DIR = '/var/backups/dockflow';
+// The helper container runs as root on the host: never let it write into the system.
+const FORBIDDEN_DIRS =
+    /^\/(etc|proc|sys|dev|boot|usr|bin|sbin|lib(32|64|x32)?|run|var\/run|var\/lib\/docker)(\/|$)/;
+
+const getSetting = db.prepare("SELECT value FROM server_config WHERE key = 'volume_backup_dir'");
+const saveSetting = db.prepare(
+    "INSERT OR REPLACE INTO server_config (key, value) VALUES ('volume_backup_dir', ?)",
+);
+
+/** The folder of the last backup, or the default one. */
+function backupDir() {
+    return getSetting.get()?.value ?? DEFAULT_BACKUP_DIR;
+}
+
+/** Returns `dir` without trailing slashes, or throws a 400 if it is not a safe host folder. */
+function assertBackupDir(dir) {
+    if (
+        typeof dir !== 'string' ||
+        !dir.startsWith('/') ||
+        dir.length > 1024 ||
+        // ":" would split Docker's bind syntax; NUL and controls are never a real path.
+        /[:\p{Cc}]/u.test(dir) ||
+        dir.split('/').some((part) => part === '..' || part === '.')
+    ) {
+        throw new HttpError(400, 'Indiquez un chemin absolu valide, sans « .. ».');
+    }
+    const clean = path.posix.normalize(dir).replace(/\/+$/, '');
+    if (clean === '' || FORBIDDEN_DIRS.test(clean)) {
+        throw new HttpError(400, 'Ce dossier système ne peut pas recevoir de sauvegarde.');
+    }
+    return clean;
+}
+
+const pad = (n) => String(n).padStart(2, '0');
+
+/** "data-20261215-093005.tar.gz", in the server's local time. */
+function backupFileName(volume, date = new Date()) {
+    const day = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+    const time = `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+    return `${volume}-${day}-${time}.tar.gz`;
+}
+
+/**
+ * Archives a volume into `dir` on the Docker host, through a short-lived container: DockFlow
+ * itself usually runs in a container and cannot write to the host's folders. Docker creates
+ * `dir` if missing. Resolves with the archive's host path and size in bytes.
+ */
+async function backupVolume(name, dir) {
+    const file = `${dir}/${backupFileName(name)}`;
+    try {
+        await docker.request('GET', `/volumes/${encodeURIComponent(name)}`);
+    } catch (err) {
+        if (err.statusCode === 404) throw new HttpError(404, 'Volume introuvable.');
+        throw err;
+    }
+    // Pulling only when missing: an offline host with the image still works.
+    await docker
+        .request('GET', `/images/${BACKUP_IMAGE}/json`)
+        .catch(() => docker.pull(BACKUP_IMAGE));
+
+    const { Id } = await docker.request('POST', '/containers/create', {
+        body: {
+            Image: BACKUP_IMAGE,
+            // A partial archive is worse than none. The size is printed for the answer.
+            Cmd: [
+                'sh',
+                '-c',
+                'tar czf "$FILE" -C /data . && wc -c < "$FILE" || { rm -f "$FILE"; exit 1; }',
+            ],
+            Env: [`FILE=/backup/${path.posix.basename(file)}`],
+            // A TTY keeps the output one raw stream, easy to read back.
+            Tty: true,
+            Labels: { 'dockflow.role': 'volume-backup' },
+            HostConfig: { Binds: [`${name}:/data:ro`, `${dir}:/backup`], NetworkMode: 'none' },
+        },
+    });
+    try {
+        await docker.request('POST', `/containers/${Id}/start`);
+        const { StatusCode } = await docker.request('POST', `/containers/${Id}/wait`);
+        const output = String(
+            (await docker.request('GET', `/containers/${Id}/logs`, {
+                query: { stdout: 1, stderr: 1 },
+            })) ?? '',
+        ).trim();
+        if (StatusCode !== 0) {
+            throw new HttpError(500, `La sauvegarde a échoué : ${output || `code ${StatusCode}`}`);
+        }
+        saveSetting.run(dir);
+        return { file, size: Number(output.split(/\s+/).at(-1)) || 0 };
+    } finally {
+        // Removed here rather than with AutoRemove: the logs above must be read first.
+        await docker
+            .request('DELETE', `/containers/${Id}`, { query: { force: 1 } })
+            .catch(() => {});
+    }
+}
+
+module.exports = {
+    overview,
+    removeImage,
+    pruneImages,
+    removeVolume,
+    pruneBuildCache,
+    invalidate,
+    BACKUP_IMAGE,
+    backupDir,
+    assertBackupDir,
+    backupFileName,
+    backupVolume,
+};

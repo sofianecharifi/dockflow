@@ -15,6 +15,7 @@ const VERBS = {
     'image.prune-dangling': 'a supprimé les images orphelines :',
     'image.prune-unused': 'a supprimé les images inutilisées :',
     'volume.remove': 'a supprimé le volume',
+    'volume.backup': 'a sauvegardé le volume',
     'build-cache.prune': 'a vidé le cache de build :',
     'alerts.update': 'a modifié les alertes Discord :',
     'user.create': 'a ajouté l’utilisateur',
