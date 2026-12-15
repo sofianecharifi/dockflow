@@ -33,6 +33,10 @@ tokens: components never test the theme, and new colours go in as tokens. In the
 every text token keeps at least 4.5:1 on all four surfaces. The terminal stays dark in both
 themes, like a terminal.
 
+In the Android app the page runs under the status and navigation bars (`viewport-fit=cover`, the
+header and the tab bar pad themselves with `env(safe-area-inset-*)`), so the bars take the page
+background; `theme.js` sets their icons light or dark with the theme.
+
 The "Fond noir" setting swaps the four surfaces for true black in the dark theme only; nothing
 else changes.
 
@@ -70,8 +74,8 @@ on release they all zoom to that span, the y axes fitting what is visible. "Réi
 zoom while it lies inside the new data. On touch, a sideways drag reads values and a tap pins the
 tooltip until a tap elsewhere, so there is no drag zoom. "Exporter" saves what is on screen (the
 selected containers over the zoomed span) as a CSV table or as a PNG of the three charts on the
-page background, with a title and a colour legend. The Android app has no export: its WebView
-cannot save downloads.
+page background, with a title and a colour legend. In the Android app, whose WebView cannot save
+downloads, every export (and the logs download) opens the share sheet instead (`js/download.js`).
 
 ## Motion
 

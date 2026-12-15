@@ -1,6 +1,7 @@
 // Logs and confirmation dialogs. Both are native <dialog> elements: the browser handles
 // focus, Escape and the backdrop.
 import { getToken } from '../auth.store.js';
+import { saveFile } from '../download.js';
 import { showToast } from './toast.js';
 
 let logsSocket = null;
@@ -29,12 +30,7 @@ async function downloadLogs(dialog, button) {
             headers: { Authorization: `Bearer ${getToken()}` },
         });
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
-        const url = URL.createObjectURL(await response.blob());
-        const link = document.createElement('a');
-        link.href = url;
-        link.download = `${containerName || containerId}-logs.txt`;
-        link.click();
-        URL.revokeObjectURL(url);
+        await saveFile(`${containerName || containerId}-logs.txt`, await response.blob());
     } catch (error) {
         console.error(error);
         showToast('Les logs n’ont pas pu être téléchargés. Réessayez.', 'error');

@@ -27,6 +27,16 @@
                 'content',
                 getComputedStyle(root).getPropertyValue('--color-ink').trim(),
             );
+        // The Android app draws the page under the system bars (viewport-fit=cover), so only
+        // their icons need the theme. Before WebView 140 Capacitor keeps the page between the
+        // bars, on a background that follows the device: the icons then follow it too.
+        const capacitor = globalThis.Capacitor;
+        const webView = Number(/Chrome\/(\d+)/.exec(globalThis.navigator?.userAgent)?.[1]);
+        if (capacitor?.isNativePlatform?.() && webView >= 140) {
+            capacitor.Plugins.SystemBars?.setStyle({
+                style: theme === 'dark' ? 'DARK' : 'LIGHT',
+            }).catch(() => {});
+        }
     };
 
     apply();

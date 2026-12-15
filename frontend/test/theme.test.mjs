@@ -6,7 +6,7 @@ import vm from 'node:vm';
 const source = readFileSync(new URL('../js/theme.js', import.meta.url), 'utf8');
 
 /** Runs theme.js against a fake page; returns what it set and a way to fire events. */
-function load(stored, systemDark) {
+function load(stored, systemDark, globals = {}) {
     const storage = new Map(Object.entries(stored));
     const listeners = {};
     const classes = new Set();
@@ -25,6 +25,7 @@ function load(stored, systemDark) {
         addEventListener: (type, f) => (listeners[type] = f),
         getComputedStyle: () => ({ getPropertyValue: () => ' #0f172a' }),
         document: { documentElement: root, querySelector: () => meta },
+        ...globals,
     });
     return { storage, root, classes, meta, media, listeners };
 }
@@ -59,4 +60,33 @@ test('the system theme follows its changes, and the setting applies again on the
     page.storage.set('theme', 'light');
     page.listeners.themechange();
     assert.equal(page.root.dataset.theme, 'light');
+});
+
+/** The Android app's Capacitor, recording the system bar styles asked for. */
+function android(chrome) {
+    const styles = [];
+    return {
+        styles,
+        globals: {
+            navigator: { userAgent: `Mozilla/5.0 (Linux; Android 15; wv) Chrome/${chrome}.0.0.0` },
+            Capacitor: {
+                isNativePlatform: () => true,
+                Plugins: { SystemBars: { setStyle: async ({ style }) => styles.push(style) } },
+            },
+        },
+    };
+}
+
+test('in the Android app the system bar icons follow the theme', () => {
+    const app = android(142);
+    const page = load({ theme: 'light' }, true, app.globals);
+    page.storage.set('theme', 'dark');
+    page.listeners.themechange();
+    assert.deepEqual(app.styles, ['LIGHT', 'DARK']);
+});
+
+test('before WebView 140 the system bars keep following the device', () => {
+    const app = android(139);
+    load({ theme: 'dark' }, false, app.globals);
+    assert.deepEqual(app.styles, []);
 });

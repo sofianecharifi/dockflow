@@ -3,7 +3,7 @@
 
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
     <meta name="theme-color" content="#0f172a">
     <title>Conteneurs – DockFlow</title>
     <link href="./css/output.css" rel="stylesheet">
@@ -187,7 +187,7 @@
     <dialog id="container-panel" class="drawer" aria-labelledby="panel-name">
         <div class="drawer-grip" aria-hidden="true"></div>
         <div class="flex h-full max-h-[inherit] flex-col">
-            <div class="flex items-start gap-3 border-b border-line px-5 pb-4 pt-4 md:pt-5">
+            <div class="flex items-start gap-3 border-b border-line px-5 pb-4 pt-4 md:pt-[calc(1.25rem+env(safe-area-inset-top))]">
                 <span id="panel-dot" class="dot mt-2"></span>
                 <div class="min-w-0 flex-1">
                     <h2 id="panel-name" class="truncate text-base font-semibold"></h2>
@@ -200,7 +200,7 @@
                 </button>
             </div>
             <div id="panel-actions" class="flex flex-wrap gap-2 border-b border-line px-5 py-3"></div>
-            <div id="panel-body" class="min-h-0 flex-1 overflow-y-auto px-5 py-5"></div>
+            <div id="panel-body" class="min-h-0 flex-1 overflow-y-auto px-5 pt-5 pb-[calc(1.25rem+env(safe-area-inset-bottom))]"></div>
         </div>
     </dialog>
 
