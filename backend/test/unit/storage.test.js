@@ -32,3 +32,39 @@ test('build cache counts only what a cleanup can free', async (t) => {
     assert.deepEqual(await storage.pruneBuildCache(), { reclaimed: 30 });
     assert.deepEqual(calls.at(-1), ['POST', '/build/prune', { all: 1 }]);
 });
+
+test('backup folders must be absolute and outside the system', () => {
+    assert.equal(storage.assertBackupDir('/var/backups/dockflow/'), '/var/backups/dockflow');
+    assert.equal(storage.assertBackupDir('/srv//backups'), '/srv/backups');
+    assert.equal(storage.assertBackupDir('/library'), '/library');
+    for (const dir of [
+        undefined,
+        '',
+        'backups',
+        '/',
+        '//',
+        '/srv/../etc',
+        '/srv/./x',
+        '/srv/a\0b',
+        '/srv/a:b',
+        '/etc',
+        '/etc/cron.d',
+        '/proc',
+        '/sys/x',
+        '/dev',
+        '/boot',
+        '/usr/local',
+        '/bin',
+        '/sbin',
+        '/lib',
+        '/lib64',
+        '/var/lib/docker/volumes',
+    ]) {
+        assert.throws(() => storage.assertBackupDir(dir), { status: 400 }, String(dir));
+    }
+});
+
+test('backup files are named after the volume and the time', () => {
+    const date = new Date(2026, 0, 5, 9, 3, 7);
+    assert.equal(storage.backupFileName('data', date), 'data-20260105-090307.tar.gz');
+});

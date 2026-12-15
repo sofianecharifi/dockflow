@@ -1,6 +1,10 @@
 // Runs against the real Docker daemon. Skipped when none is reachable.
 const assert = require('node:assert/strict');
+const { execFileSync } = require('node:child_process');
 const { once } = require('node:events');
+const fs = require('node:fs');
+const os = require('node:os');
+const path = require('node:path');
 const { test } = require('node:test');
 const { io } = require('socket.io-client');
 const docker = require('../../src/lib/docker');
@@ -247,4 +251,53 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         assert.equal(res.status, 404);
         assert.equal(res.body.message, 'Conteneur introuvable.');
     });
+});
+
+test('back up a volume to a host folder', { timeout: 120_000 }, async (t) => {
+    if (!(await dockerAvailable())) {
+        assert.ok(!process.env.REQUIRE_DOCKER, 'REQUIRE_DOCKER is set but Docker is not reachable');
+        t.skip('Docker is not reachable');
+        return;
+    }
+    const volume = `${NAME}-volume`;
+    // Docker creates the missing subfolder, as it would on a real host.
+    const dir = path.join(fs.mkdtempSync(path.join(os.tmpdir(), 'dockflow-backup-')), 'out');
+    await docker.request('GET', `/images/${IMAGE}/json`).catch(() => docker.pull(IMAGE));
+    await docker.request('POST', '/volumes/create', { body: { Name: volume } });
+    t.after(async () => {
+        await docker.request('DELETE', `/volumes/${volume}`).catch(() => {});
+        fs.rmSync(path.dirname(dir), { recursive: true, force: true });
+    });
+    const { Id } = await docker.request('POST', '/containers/create', {
+        body: {
+            Image: IMAGE,
+            Cmd: ['sh', '-c', 'echo hello > /data/hello.txt'],
+            HostConfig: { Binds: [`${volume}:/data`] },
+        },
+    });
+    await docker.request('POST', `/containers/${Id}/start`);
+    await docker.request('POST', `/containers/${Id}/wait`);
+    await docker.request('DELETE', `/containers/${Id}`);
+
+    const request = await startServer();
+    const { token } = await setupAndLogin(request);
+    const res = await request('POST', `/storage/volumes/${volume}/backup`, {
+        token,
+        body: { path: dir },
+    });
+    assert.equal(res.status, 200, JSON.stringify(res.body));
+    assert.match(res.body.file, new RegExp(`^${dir}/${volume}-\\d{8}-\\d{6}\\.tar\\.gz$`));
+    assert.equal(res.body.size, fs.statSync(res.body.file).size);
+    assert.match(execFileSync('tar', ['tzf', res.body.file], { encoding: 'utf8' }), /hello\.txt/);
+
+    const journal = await request('GET', '/activity', { token });
+    assert.equal(journal.body[0].action, 'volume.backup');
+    assert.equal(journal.body[0].target, `${volume} vers ${res.body.file}`);
+    assert.equal((await request('GET', '/storage', { token })).body.backupDir, dir);
+
+    const missing = await request('POST', '/storage/volumes/no-such-volume/backup', {
+        token,
+        body: { path: dir },
+    });
+    assert.equal(missing.status, 404);
 });

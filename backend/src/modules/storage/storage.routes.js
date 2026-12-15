@@ -17,7 +17,7 @@ function formatSize(bytes) {
 
 router.get('/', requireAuth, async (req, res) => {
     res.set('Cache-Control', 'no-store');
-    res.json(await storage.overview());
+    res.json({ ...(await storage.overview()), backupDir: storage.backupDir() });
 });
 
 router.delete('/images/:id', requireAdmin, async (req, res) => {
@@ -47,6 +47,17 @@ router.delete('/volumes/:name', requireAdmin, async (req, res) => {
     await storage.removeVolume(req.params.name);
     activity.record(req.user.id, 'volume.remove', req.params.name);
     res.json({ message: 'Volume supprimé.' });
+});
+
+// Writes to a host folder as root: admins only, and assertBackupDir keeps out system folders.
+router.post('/volumes/:name/backup', requireAdmin, async (req, res) => {
+    if (!isVolumeName(req.params.name)) {
+        throw new HttpError(400, 'Nom de volume invalide.');
+    }
+    const dir = storage.assertBackupDir(req.body?.path);
+    const result = await storage.backupVolume(req.params.name, dir);
+    activity.record(req.user.id, 'volume.backup', `${req.params.name} vers ${result.file}`);
+    res.json(result);
 });
 
 router.post('/build-cache/prune', requireAdmin, async (req, res) => {

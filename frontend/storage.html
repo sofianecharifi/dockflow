@@ -122,6 +122,24 @@
         </section>
     </main>
 
+    <dialog id="backup-modal" class="dialog" aria-labelledby="backup-title">
+        <form id="backup-form" class="p-5">
+            <h2 id="backup-title" class="text-base font-semibold"></h2>
+            <p class="mt-2 text-sm leading-relaxed text-muted">Une archive <code class="font-mono text-xs">.tar.gz</code> est écrite sur le serveur Docker, pas sur cet appareil.</p>
+            <p id="backup-in-use" class="mt-2 text-sm leading-relaxed text-warn">Des conteneurs utilisent ce volume : s’ils écrivent pendant la sauvegarde, l’archive peut être incohérente. Arrêtez-les avant pour une copie sûre.</p>
+            <div class="mt-5">
+                <label for="backup-path" class="label">Dossier de destination sur le serveur</label>
+                <input type="text" id="backup-path" class="input font-mono" required autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="/var/backups/dockflow">
+                <p class="hint break-all">Fichier : <span id="backup-file" class="font-mono"></span></p>
+            </div>
+            <p id="backup-error" class="field-error mt-4" role="alert" hidden></p>
+            <div class="mt-6 flex justify-end gap-2">
+                <button type="button" id="backup-cancel-btn" class="btn btn-secondary">Annuler</button>
+                <button type="submit" id="backup-submit-btn" class="btn btn-primary">Sauvegarder</button>
+            </div>
+        </form>
+    </dialog>
+
     <dialog id="confirmation-modal" class="dialog" aria-labelledby="confirmation-title">
         <form method="dialog" class="p-5">
             <h2 id="confirmation-title" class="text-base font-semibold"></h2>

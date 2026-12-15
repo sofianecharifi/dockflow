@@ -38,6 +38,21 @@ charts that share a time axis. Pick up to 8 containers to compare. Drag across a
 zoom (double-click or "Réinitialiser le zoom" to go back), and export the data as CSV or the
 charts as a PNG image (not in the mobile app).
 
+## Volume backups (admins)
+
+On the Stockage page, "Sauvegarder" on a volume writes a `<volume>-YYYYMMDD-HHmmss.tar.gz`
+archive into a folder **on the Docker server** (default `/var/backups/dockflow`, then the last
+folder used). DockFlow runs a short-lived `busybox` container for this, so the folder is a path
+on the host, not inside DockFlow's container; Docker creates it if missing. System folders
+(`/etc`, `/usr`, `/proc`…) are refused. A volume that a running container writes to may give an
+inconsistent archive: stop those containers first for a reliable copy.
+
+To restore an archive into a volume (existing files are overwritten):
+
+```sh
+docker run --rm -v vol:/data -v /path:/backup alpine tar xzf /backup/file -C /data
+```
+
 ## Logs
 
 Open a container to follow its logs live (standard output and errors), or download them as
