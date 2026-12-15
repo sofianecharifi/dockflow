@@ -45,6 +45,14 @@ function isContainerId(id) {
 // Volume names follow the same rule as container names.
 const isVolumeName = isContainerId;
 
+// Compose project names: lowercase letters, digits, dashes and underscores (older Compose
+// versions kept uppercase letters).
+const PROJECT_NAME_PATTERN = /^[a-zA-Z0-9][a-zA-Z0-9_-]{0,127}$/;
+
+function isProjectName(name) {
+    return typeof name === 'string' && PROJECT_NAME_PATTERN.test(name);
+}
+
 // Image ids as Docker lists them: "sha256:" and 64 hex digits, or a prefix of the hex.
 const IMAGE_ID_PATTERN = /^(sha256:)?[0-9a-f]{12,64}$/;
 
@@ -60,4 +68,5 @@ module.exports = {
     isContainerId,
     isVolumeName,
     isImageId,
+    isProjectName,
 };

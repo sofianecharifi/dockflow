@@ -29,6 +29,16 @@ export async function getContainerDetails(id) {
     return response.json();
 }
 
+/** Runs an action on every container of a Compose project: { results: [{ name, ok, message }] }. */
+export async function actionProject(project, action) {
+    const response = await fetchWithAuth(
+        `${API_BASE}/api/containers/projects/${encodeURIComponent(project)}/${action}`,
+        { method: 'POST' },
+    );
+    if (!response.ok) throw await failure(response, 'L’action sur le projet a échoué.');
+    return response.json();
+}
+
 export async function actionContainer(id, action) {
     // map action to method
     const method = action === 'remove' ? 'DELETE' : 'POST';

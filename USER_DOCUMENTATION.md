@@ -30,6 +30,10 @@ Open DockFlow and create the administrator account (email and a password of at l
 - **Delete**: removes a stopped container. Running containers must be stopped first.
 - **Several at once**: tick containers (on a phone, tap "Sélectionner" first) and start, stop
   or restart them together from the bar at the bottom.
+- **Whole Compose project**: the "⋯" button on a project header offers "Démarrer tout",
+  "Redémarrer tout", "Arrêter tout" and "Mettre à jour" (pulls and recreates, one by one, the
+  containers that have an update). Containers start in `depends_on` order and stop in reverse;
+  DockFlow's own container is never stopped. A toast sums up what worked and what failed.
 
 ## Resources
 

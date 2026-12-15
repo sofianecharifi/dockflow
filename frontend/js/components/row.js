@@ -9,6 +9,9 @@ function element(tag, className, text) {
     return node;
 }
 
+const DOTS =
+    '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>';
+
 function actionButton(label, className, action, id) {
     const button = element('button', className, label);
     button.type = 'button';
@@ -135,8 +138,7 @@ export function createContainerRow(container, { favorite = false, selected = fal
     more.setAttribute('aria-label', `Plus d’actions pour ${container.name}`);
     more.setAttribute('aria-haspopup', 'menu');
     more.setAttribute('aria-expanded', 'false');
-    more.innerHTML =
-        '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>';
+    more.innerHTML = DOTS;
     actions.append(primary, logs, more);
 
     row.append(name, status, ports, ram, disk, actions);
@@ -150,11 +152,14 @@ const CHEVRON =
  * The header of a Compose project: a button folding its containers away. `project` null is
  * the group of containers started without Compose.
  */
-export function createGroupRow(project, collapsed) {
-    const row = element('li', 'ct-group');
+export function createGroupRow(project, collapsed, { actions = false } = {}) {
+    const row = element('li', 'ct-group flex items-center');
     row.dataset.group = project ?? '';
     row.style.viewTransitionName = `group-${(project ?? 'none').replace(/[^a-zA-Z0-9_-]/g, '_')}`;
-    const button = element('button', 'flex w-full items-center gap-2.5 px-4 py-2 text-left');
+    const button = element(
+        'button',
+        'flex min-w-0 flex-1 items-center gap-2.5 px-4 py-2 text-left',
+    );
     button.type = 'button';
     button.dataset.toggleGroup = project ?? '';
     button.setAttribute('aria-expanded', String(!collapsed));
@@ -164,6 +169,17 @@ export function createGroupRow(project, collapsed) {
         element('span', 'num ml-auto shrink-0 text-xs text-faint'),
     );
     row.append(button);
+    if (actions) {
+        const more = element('button', 'btn btn-ghost btn-sm btn-icon mr-2 shrink-0');
+        more.type = 'button';
+        more.dataset.projectMenu = project;
+        more.dataset.admin = '';
+        more.setAttribute('aria-label', `Actions sur le projet ${project}`);
+        more.setAttribute('aria-haspopup', 'menu');
+        more.setAttribute('aria-expanded', 'false');
+        more.innerHTML = DOTS;
+        row.append(more);
+    }
     return row;
 }
 

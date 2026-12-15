@@ -21,6 +21,15 @@ test('container routes', async (t) => {
         }
     });
 
+    await t.test('reject project names that are not Compose names', async () => {
+        for (const project of ['..%2F..', '.hidden', 'a%3Fb', 'a.b']) {
+            const res = await request('POST', `/containers/projects/${project}/stop`, {
+                token: admin.token,
+            });
+            assert.equal(res.status, 400, project);
+        }
+    });
+
     await t.test('reserve container actions to admins', async () => {
         const member = { email: 'm@example.com', username: 'm', password: 'member-pass' };
         await request('POST', '/users', { token: admin.token, body: { ...member, role: 'user' } });
@@ -32,6 +41,10 @@ test('container routes', async (t) => {
             ['POST', '/containers/web/restart'],
             ['POST', '/containers/web/pull'],
             ['DELETE', '/containers/web'],
+            ['POST', '/containers/projects/app/start'],
+            ['POST', '/containers/projects/app/stop'],
+            ['POST', '/containers/projects/app/restart'],
+            ['POST', '/containers/projects/app/pull'],
         ]) {
             assert.equal((await request(method, path, { token: login.body.token })).status, 403);
         }
