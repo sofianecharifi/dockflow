@@ -1129,6 +1129,8 @@
         position: sticky;
         top: 0;
         z-index: 40;
+        /* The Android app draws the page under the status bar (viewport-fit=cover). */
+        padding-top: env(safe-area-inset-top);
         background: color-mix(in srgb, var(--color-ink) 88%, transparent);
         backdrop-filter: blur(10px);
     }
