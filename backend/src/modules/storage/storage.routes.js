@@ -60,6 +60,12 @@ router.post('/volumes/:name/backup', requireAdmin, async (req, res) => {
     res.json(result);
 });
 
+// Reads folder names anywhere on the host (system folders excepted): admins only.
+router.get('/browse', requireAdmin, async (req, res) => {
+    res.set('Cache-Control', 'no-store');
+    res.json(await storage.browse(req.query.path ?? '/'));
+});
+
 router.post('/build-cache/prune', requireAdmin, async (req, res) => {
     const result = await storage.pruneBuildCache();
     activity.record(req.user.id, 'build-cache.prune', formatSize(result.reclaimed));

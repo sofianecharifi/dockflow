@@ -68,3 +68,38 @@ test('backup files are named after the volume and the time', () => {
     const date = new Date(2026, 0, 5, 9, 3, 7);
     assert.equal(storage.backupFileName('data', date), 'data-20260105-090307.tar.gz');
 });
+
+test('a folder listing keeps folders and backup archives, system folders marked', () => {
+    const output = [
+        'directory|4096|1765000000|zeta',
+        'directory|4096|1765000000|Alpha',
+        'directory|4096|1765000000|.hidden',
+        'regular file|2048|1765000000|old.tar.gz',
+        'regular file|4096|1765100000|new.tgz',
+        'regular file|10|1765000000|notes.txt',
+        'directory|4096|1765000000|a|pipe',
+        '',
+    ].join('\r\n');
+    const { folders, backups } = storage.parseListing(output, '/var');
+    assert.deepEqual(
+        folders.map((f) => f.name),
+        ['a|pipe', 'Alpha', 'zeta', '.hidden'],
+    );
+    assert.deepEqual(
+        backups.map((b) => [b.name, b.size, b.modified]),
+        [
+            ['new.tgz', 4096, 1765100000000],
+            ['old.tar.gz', 2048, 1765000000000],
+        ],
+    );
+    assert.equal(storage.parseListing('directory|1|1|lib\n', '').folders[0].forbidden, true);
+    assert.equal(storage.parseListing('directory|1|1|lib\n', '/home').folders[0].forbidden, false);
+});
+
+test('browsing refuses system folders and relative paths before running anything', async (t) => {
+    const request = t.mock.method(docker, 'request', async () => ({}));
+    await assert.rejects(storage.browse('/proc'), { status: 400 });
+    await assert.rejects(storage.browse('var'), { status: 400 });
+    await assert.rejects(storage.browse('/a/../etc'), { status: 400 });
+    assert.equal(request.mock.callCount(), 0);
+});

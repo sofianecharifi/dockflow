@@ -1,5 +1,6 @@
 import { apiJson } from '../api/api.js';
 import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
+import { FolderBrowser } from '../components/folder-browser.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
 import { openConfirmationModal } from '../components/modal.js';
@@ -57,6 +58,18 @@ class StoragePage {
         }
         $('backup-cancel-btn').addEventListener('click', () => $('backup-modal').close());
         $('backup-form').addEventListener('submit', (e) => this.backup(e));
+        this.browser = new FolderBrowser({
+            crumbs: $('browser-crumbs'),
+            input: $('backup-path'),
+            edit: $('browser-edit'),
+            list: $('browser-list'),
+            create: $('browser-new'),
+            onChange: (path) => {
+                $('backup-file').textContent =
+                    `${path === '/' ? '' : path}/${backupFileName(this.backupVolume.name)}`;
+                $('backup-submit-btn').disabled = path === '/';
+            },
+        });
         this.load();
         this.loadUser();
         initPullToRefresh(() => this.load());
@@ -331,9 +344,11 @@ class StoragePage {
         const label = volume.anonymous ? volume.name.slice(0, 12) : volume.name;
         $('backup-title').textContent = `Sauvegarder le volume « ${label} »`;
         $('backup-in-use').hidden = volume.containers === 0;
-        $('backup-path').value = this.data.backupDir;
-        $('backup-file').textContent = backupFileName(volume.name);
         $('backup-error').hidden = true;
+        this.browser.setEditing(false);
+        this.browser.list.replaceChildren();
+        $('backup-submit-btn').disabled = true;
+        this.browser.open(this.data.backupDir);
         $('backup-modal').showModal();
     }
 
@@ -341,7 +356,7 @@ class StoragePage {
         e.preventDefault();
         const button = $('backup-submit-btn');
         const error = $('backup-error');
-        const path = $('backup-path').value.trim();
+        const path = this.browser.path;
         error.hidden = true;
         button.disabled = true;
         button.textContent = 'Sauvegarde…';
@@ -362,7 +377,7 @@ class StoragePage {
             error.hidden = false;
         } finally {
             button.disabled = false;
-            button.textContent = 'Sauvegarder';
+            button.textContent = 'Sauvegarder ici';
         }
     }
 
