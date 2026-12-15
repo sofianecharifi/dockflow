@@ -1,5 +1,5 @@
-import { actionContainer } from '../../api/containers.api.js';
-import { bulkSummary, bulkTargets } from '../../containers.js';
+import { actionContainer, actionProject } from '../../api/containers.api.js';
+import { bulkSummary, bulkTargets, projectTargets } from '../../containers.js';
 import { initLogsModalEvents, openConfirmationModal, openLogsModal } from '../modal.js';
 import { setRowBusy } from '../row.js';
 import { showToast } from '../toast.js';
@@ -16,7 +16,12 @@ const MESSAGES = {
     ],
     remove: ['Suppression de « {name} »…', '« {name} » est supprimé.'],
 };
-const BULK_PENDING = { start: 'Démarrage', stop: 'Arrêt', restart: 'Redémarrage' };
+const BULK_PENDING = {
+    start: 'Démarrage',
+    stop: 'Arrêt',
+    restart: 'Redémarrage',
+    pull: 'Mise à jour',
+};
 
 export class ContainerActions {
     constructor({ grid, getSocket, logsView, terminal, panel }) {
@@ -47,6 +52,11 @@ export class ContainerActions {
     }
 
     handleClick(event) {
+        const projectMenu = event.target.closest('button[data-project-menu]');
+        if (projectMenu) {
+            this.openProjectMenu(projectMenu, projectMenu.dataset.projectMenu);
+            return;
+        }
         const row = event.target.closest('.ct-row');
         // The checkbox ticks itself; in the phone's selection mode the rest of a row ticks it.
         if (event.target.closest('.ct-check')) return;
@@ -221,6 +231,73 @@ export class ContainerActions {
             setRowBusy(this.gridElement.querySelector(`[data-container-id="${id}"]`), false);
             this.setPanelBusy(id, false);
         }
+    }
+
+    /** The menu of a Compose project header: only the actions some container needs. */
+    openProjectMenu(button, project) {
+        const item = (action, label) =>
+            projectTargets(this.grid.allContainers, project, action).length
+                ? [{ label, onSelect: () => this.confirmProject(action, project) }]
+                : [];
+        // Never empty: a container is either running (stop, restart) or not (start).
+        toggleMenu(button, [
+            ...item('start', 'Démarrer tout'),
+            ...item('restart', 'Redémarrer tout'),
+            ...item('stop', 'Arrêter tout'),
+            ...item('pull', 'Mettre à jour'),
+        ]);
+    }
+
+    confirmProject(action, project) {
+        const targets = projectTargets(this.grid.allContainers, project, action);
+        const run = () => this.runProject(action, project, targets);
+        if (action === 'start') {
+            run();
+            return;
+        }
+        const verb = { stop: 'Arrêter', restart: 'Redémarrer', pull: 'Mettre à jour' }[action];
+        const names = targets.map((c) => `« ${c.name} »`).join(', ');
+        openConfirmationModal({
+            title: `${verb} le projet « ${project} » ?`,
+            text: `${names}. ${
+                action === 'stop'
+                    ? 'Leurs services ne répondront plus jusqu’au prochain démarrage.'
+                    : action === 'restart'
+                      ? 'Leurs services seront indisponibles quelques secondes.'
+                      : 'DockFlow télécharge la dernière version de chaque image puis recrée le conteneur avec la même configuration, un par un. Les données hors volumes sont perdues.'
+            } Le conteneur de DockFlow, s’il en fait partie, reste en marche.`,
+            confirmLabel: verb,
+            acknowledge:
+                action === 'pull' ? 'Les données à conserver sont dans des volumes.' : null,
+            onConfirm: run,
+        });
+    }
+
+    /** One request for the whole project; the server orders the containers by dependency. */
+    async runProject(action, project, targets) {
+        const busy = (on) => {
+            for (const { id } of targets) {
+                setRowBusy(this.gridElement.querySelector(`[data-container-id="${id}"]`), on);
+                this.setPanelBusy(id, on);
+            }
+        };
+        const toast = showToast(`${BULK_PENDING[action]} du projet « ${project} »…`, 'info', 0);
+        busy(true);
+        try {
+            const { results } = await actionProject(project, action);
+            const failures = results.filter((r) => !r.ok);
+            toast?.update(
+                bulkSummary(action, results.length - failures.length, failures) ||
+                    'Aucun conteneur concerné.',
+                failures.length ? 'error' : 'success',
+                failures.length ? 10000 : 4000,
+            );
+        } catch (error) {
+            toast?.update(error.message || 'L’action a échoué.', 'error', 8000);
+        } finally {
+            busy(false);
+        }
+        if (!this.getSocketInstance()?.connected) await this.grid.fetchAndRender();
     }
 
     setPanelBusy(id, busy) {

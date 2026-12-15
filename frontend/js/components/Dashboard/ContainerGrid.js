@@ -178,7 +178,10 @@ export class ContainerGrid {
         const showHeaders = groups.some((group) => group.project !== null);
         const nodes = [];
         for (const { project, containers } of groups) {
-            if (showHeaders) nodes.push(createGroupRow(project, this.collapsed.has(project ?? '')));
+            if (showHeaders) {
+                const actions = project !== null && project !== FAVORITES_GROUP;
+                nodes.push(createGroupRow(project, this.collapsed.has(project ?? ''), { actions }));
+            }
             for (const container of containers) {
                 const row = createContainerRow(container, {
                     favorite: this.favorites.has(container.name),

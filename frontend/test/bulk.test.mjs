@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { bulkSummary, bulkTargets } from '../js/containers.js';
+import { bulkSummary, bulkTargets, projectTargets } from '../js/containers.js';
 
 const containers = [
     { id: 'a', name: 'web', state: 'running' },
@@ -32,4 +32,19 @@ test('the bulk summary counts successes and lists each failure', () => {
         ]),
         'Échec pour « a » : x ; « b » : y.',
     );
+    assert.equal(bulkSummary('pull', 2, []), '2 conteneurs mis à jour.');
+});
+
+test('a project action targets the containers of that project it applies to', () => {
+    const list = [
+        { id: 'a', project: 'app', state: 'running', updateAvailable: true },
+        { id: 'b', project: 'app', state: 'exited', updateAvailable: null },
+        { id: 'c', project: 'other', state: 'running', updateAvailable: true },
+        { id: 'd', project: null, state: 'exited' },
+    ];
+    const ids = (action) => projectTargets(list, 'app', action).map((c) => c.id);
+    assert.deepEqual(ids('start'), ['b']);
+    assert.deepEqual(ids('stop'), ['a']);
+    assert.deepEqual(ids('restart'), ['a']);
+    assert.deepEqual(ids('pull'), ['a']);
 });

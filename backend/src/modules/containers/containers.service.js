@@ -336,6 +336,82 @@ async function pullAndRecreate(id) {
 }
 
 /**
+ * The containers of a Compose project in batches that can start together: a service comes in a
+ * later batch than the services it depends on (the depends_on label Compose sets).
+ */
+function startBatches(containers) {
+    const label = (c, key) => c.Labels?.[`com.docker.compose.${key}`] ?? '';
+    const byService = new Map(containers.map((c) => [label(c, 'service'), c]));
+    const depths = new Map();
+    const depth = (service, seen = new Set()) => {
+        if (depths.has(service)) return depths.get(service);
+        if (seen.has(service)) return 0; // A cycle Compose would refuse: order it anywhere.
+        seen.add(service);
+        const deps = label(byService.get(service), 'depends_on')
+            .split(',')
+            .map((entry) => entry.split(':')[0])
+            .filter((dep) => dep !== service && byService.has(dep));
+        const value = deps.length ? 1 + Math.max(...deps.map((dep) => depth(dep, seen))) : 0;
+        depths.set(service, value);
+        return value;
+    };
+    const batches = [];
+    for (const c of containers) {
+        const index = depth(label(c, 'service'));
+        batches[index] = [...(batches[index] ?? []), c];
+    }
+    return batches.filter(Boolean);
+}
+
+// Which containers of the project each action applies to, and how many run at once.
+const PROJECT_ACTIONS = {
+    start: { run: start, applies: (c) => c.State !== 'running', limit: 4 },
+    stop: { run: stop, applies: (c) => c.State === 'running', limit: 4, reverse: true },
+    restart: { run: restart, applies: (c) => c.State === 'running', limit: 4 },
+    // One at a time: each pulls an image and briefly stops its container.
+    pull: { run: pullAndRecreate, applies: (c) => updates.updateAvailable(c) === true, limit: 1 },
+};
+
+/**
+ * Runs `action` on the containers of a Compose project it applies to: dependencies start
+ * first and stop last. Never stops or restarts DockFlow's own container.
+ * Returns one result per container: { id, name, ok, message }.
+ */
+async function projectAction(project, action) {
+    const { run, applies, limit, reverse } = PROJECT_ACTIONS[action];
+    const containers = await docker.request('GET', '/containers/json', {
+        query: { all: 1, filters: { label: [`com.docker.compose.project=${project}`] } },
+    });
+    if (!containers.length) {
+        throw new HttpError(404, 'Projet Compose introuvable.');
+    }
+    const batches = startBatches(containers)
+        .map((batch) => batch.filter(applies))
+        .filter((batch) => batch.length);
+    if (reverse) batches.reverse();
+
+    const results = [];
+    const runOne = async (c) => {
+        const name = c.Names[0]?.replace('/', '') ?? c.Id;
+        try {
+            if (action !== 'start' && isOwnContainer(c.Id)) {
+                throw new HttpError(409, 'C’est le conteneur de DockFlow : il reste en marche.');
+            }
+            await run(c.Id);
+            results.push({ id: c.Id, name, ok: true });
+        } catch (err) {
+            results.push({ id: c.Id, name, ok: false, message: err.message });
+        }
+    };
+    for (const batch of batches) {
+        for (let i = 0; i < batch.length; i += limit) {
+            await Promise.all(batch.slice(i, i + limit).map(runOne));
+        }
+    }
+    return results;
+}
+
+/**
  * Opens a container's log stream and calls onData(type, chunk) with stdout/stderr chunks.
  * Resolves with the response stream, which the caller destroys to stop following.
  */
@@ -432,6 +508,8 @@ module.exports = {
     restart,
     remove,
     pullAndRecreate,
+    startBatches,
+    projectAction,
     openLogs,
     streamLogs,
     watchContainerEvents,

@@ -213,6 +213,24 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         assert.equal((await listTestContainers()).length, 1);
     });
 
+    await t.test('stop and start a whole Compose project', async () => {
+        const project = (verb) => action('POST', `/projects/${NAME}-project/${verb}`);
+        const stopped = await project('stop');
+        assert.equal(stopped.status, 200, stopped.body.message);
+        assert.deepEqual(
+            stopped.body.results.map(({ name, ok }) => [name, ok]),
+            [[NAME, true]],
+        );
+        assert.equal((await inspect(NAME)).State.Running, false);
+
+        const started = await project('start');
+        assert.equal(started.body.results.length, 1);
+        assert.equal((await inspect(NAME)).State.Running, true);
+
+        const missing = await action('POST', `/projects/${NAME}-nothing/start`);
+        assert.equal(missing.status, 404);
+    });
+
     await t.test('push a state change at once, without waiting for the stats tick', async () => {
         const socket = io(request.origin, { auth: { token }, transports: ['websocket'] });
         t.after(() => socket.close());

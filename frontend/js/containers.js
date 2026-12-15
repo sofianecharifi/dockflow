@@ -117,12 +117,27 @@ export function bulkTargets(containers, selectedIds, action) {
     );
 }
 
+/**
+ * The containers of a Compose project an action applies to, as the server picks them: start the
+ * stopped ones, stop or restart the running ones, update those with a newer image.
+ */
+export function projectTargets(containers, project, action) {
+    return containers.filter(
+        (c) =>
+            c.project === project &&
+            (action === 'pull'
+                ? c.updateAvailable === true
+                : (c.state === 'running') === (action !== 'start')),
+    );
+}
+
 const BULK_DONE = { start: 'démarré', stop: 'arrêté', restart: 'redémarré' };
 
 /** "3 conteneurs redémarrés.", then each failure: "Échec pour « web » : <reason>." */
 export function bulkSummary(action, succeeded, failures) {
     const s = succeeded > 1 ? 's' : '';
-    const done = succeeded ? `${succeeded} conteneur${s} ${BULK_DONE[action]}${s}.` : '';
+    const verb = action === 'pull' ? 'mis à jour' : `${BULK_DONE[action]}${s}`;
+    const done = succeeded ? `${succeeded} conteneur${s} ${verb}.` : '';
     const failed = failures.length
         ? `Échec pour ${failures
               .map(({ name, message }) => `« ${name} » : ${message.replace(/\.$/, '')}`)
