@@ -284,6 +284,17 @@ test('back up a volume to a host folder', { timeout: 120_000 }, async (t) => {
     await docker.request('POST', '/volumes/create', { body: { Name: volume } });
     t.after(async () => {
         await docker.request('DELETE', `/volumes/${volume}`).catch(() => {});
+        // The archive belongs to root (written in a container): remove it from a container too.
+        const { Id: cleaner } = await docker.request('POST', '/containers/create', {
+            body: {
+                Image: IMAGE,
+                Cmd: ['rm', '-rf', '/tmp-dir/out'],
+                HostConfig: { Binds: [`${path.dirname(dir)}:/tmp-dir`] },
+            },
+        });
+        await docker.request('POST', `/containers/${cleaner}/start`);
+        await docker.request('POST', `/containers/${cleaner}/wait`);
+        await docker.request('DELETE', `/containers/${cleaner}`);
         fs.rmSync(path.dirname(dir), { recursive: true, force: true });
     });
     const { Id } = await docker.request('POST', '/containers/create', {
