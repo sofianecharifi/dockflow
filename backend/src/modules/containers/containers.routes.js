@@ -1,6 +1,6 @@
 const express = require('express');
 const { HttpError } = require('../../lib/http-error');
-const { isContainerId } = require('../../lib/validate');
+const { isContainerId, isProjectName } = require('../../lib/validate');
 const { requireAuth, requireAdmin } = require('../../middlewares/auth');
 const containers = require('./containers.controller');
 
@@ -14,10 +14,23 @@ router.param('id', (req, res, next, id) => {
     next();
 });
 
+router.param('project', (req, res, next, project) => {
+    if (!isProjectName(project)) {
+        throw new HttpError(400, 'Nom de projet Compose invalide.');
+    }
+    next();
+});
+
 router.get('/', requireAuth, containers.list);
 router.get('/history', requireAuth, containers.history);
 router.get('/:id', requireAuth, containers.details);
 router.get('/:id/logs/download', requireAuth, containers.downloadLogs);
+
+// Before the /:id routes, so "projects" is never read as a container id.
+router.post('/projects/:project/start', requireAdmin, containers.projectStart);
+router.post('/projects/:project/stop', requireAdmin, containers.projectStop);
+router.post('/projects/:project/restart', requireAdmin, containers.projectRestart);
+router.post('/projects/:project/pull', requireAdmin, containers.projectPull);
 
 router.post('/:id/start', requireAdmin, containers.start);
 router.post('/:id/stop', requireAdmin, containers.stop);

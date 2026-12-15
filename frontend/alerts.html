@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="fr">
+
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
+    <title>Alertes – DockFlow</title>
+    <link href="./css/output.css" rel="stylesheet">
+    <script src="./js/theme.js"></script>
+    <script src="./js/page-transition.js"></script>
+</head>
+
+<body class="has-tabbar min-h-screen">
+
+    <header class="site-header border-b border-line">
+        <div class="mx-auto flex h-14 max-w-6xl items-center gap-6 px-4 sm:px-6">
+            <a href="index.html" class="flex items-center gap-2.5 font-semibold tracking-tight">
+                <svg class="h-4 w-5 text-accent-text" viewBox="0 0 25 20" fill="currentColor" aria-hidden="true">
+                    <path d="M2.5 20A2.5 2.5 0 0 1 0 17.5v-15A2.5 2.5 0 0 1 2.5 0h20A2.5 2.5 0 0 1 25 2.5v15a2.5 2.5 0 0 1-2.5 2.5h-20Zm0-2.5h20V5h-20v12.5Zm4.375-1.25-1.75-1.75 3.22-3.25-3.25-3.25 1.78-1.75 5 5-5 5Zm5.625 0v-2.5H20v2.5h-7.5Z" />
+                </svg>
+                DockFlow
+            </a>
+            <nav class="hidden h-full items-stretch gap-2 md:flex" aria-label="Sections">
+                <a href="index.html" class="nav-link">Conteneurs</a>
+                <a href="resources.html" class="nav-link">Ressources</a>
+                <a href="storage.html" class="nav-link">Stockage</a>
+                <a href="activity.html" class="nav-link">Journal</a>
+                <a href="alerts.html" class="nav-link" aria-current="page">Alertes</a>
+            </nav>
+            <div class="ml-auto flex items-center gap-2">
+                <button type="button" class="search-trigger hidden md:inline-flex" data-open-palette
+                    aria-keyshortcuts="Control+K Meta+K" aria-label="Rechercher un conteneur ou une page">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                    <span class="pr-6">Rechercher</span>
+                    <kbd data-shortcut-label>Ctrl K</kbd>
+                </button>
+                <button type="button" class="btn btn-ghost btn-icon md:hidden" data-open-palette aria-label="Rechercher">
+                    <svg class="h-4 w-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+                </button>
+                <button id="user-menu-btn" type="button" class="btn btn-ghost btn-icon rounded-full border border-line"
+                    aria-haspopup="menu" aria-expanded="false" aria-label="Compte">
+                    <span id="user-initials" class="text-xs font-semibold"></span>
+                </button>
+            </div>
+        </div>
+    </header>
+
+    <main class="mx-auto max-w-6xl px-4 pb-16 sm:px-6">
+        <div class="py-8">
+            <h1 class="text-2xl font-semibold tracking-tight">Alertes</h1>
+            <p class="mt-1 text-sm text-muted">Un message dans un salon Discord quand un conteneur a un problème.</p>
+            <p id="read-only-note" class="mt-3 text-sm text-faint" hidden>Seul un administrateur peut modifier les alertes.</p>
+        </div>
+
+        <form id="alerts-form" novalidate>
+        <fieldset id="alerts-fields" disabled class="min-w-0">
+        <section class="grid gap-x-10 gap-y-5 border-t border-line py-8 md:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby="discord-title">
+            <div>
+                <h2 id="discord-title" class="font-semibold">Discord</h2>
+                <p class="mt-1 text-sm text-muted">Le salon qui reçoit les alertes.</p>
+            </div>
+            <div class="max-w-md space-y-6">
+                <div class="flex items-start justify-between gap-6">
+                    <div>
+                        <p id="enabled-label" class="text-sm font-medium">Envoyer les alertes</p>
+                        <p class="mt-1 text-sm text-muted">Coupe tout d’un coup, sans perdre les réglages.</p>
+                    </div>
+                    <button type="button" id="enabled-toggle" class="switch mt-0.5" role="switch" aria-checked="false"
+                        aria-labelledby="enabled-label"></button>
+                </div>
+                <div>
+                    <label for="webhook-url" class="label">URL du webhook</label>
+                    <input type="url" id="webhook-url" class="input font-mono text-[0.8125rem]" autocomplete="off" spellcheck="false"
+                        placeholder="https://discord.com/api/webhooks/…">
+                    <p class="hint">Dans Discord : Paramètres du salon › Intégrations › Webhooks › Nouveau webhook, puis « Copier l’URL du webhook ».</p>
+                </div>
+                <button type="button" id="test-btn" class="btn btn-secondary">Envoyer un message de test</button>
+            </div>
+        </section>
+
+        <section class="grid gap-x-10 gap-y-5 border-t border-line py-8 md:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby="events-title">
+            <div>
+                <h2 id="events-title" class="font-semibold">Événements</h2>
+                <p class="mt-1 text-sm text-muted">Une même alerte pour un même conteneur part au plus une fois toutes les 10 minutes.</p>
+            </div>
+            <div class="max-w-md space-y-6">
+                    <div class="flex items-start justify-between gap-6">
+                        <div>
+                            <p id="event-crash-label" class="text-sm font-medium">Arrêt inattendu</p>
+                            <p class="mt-1 text-sm text-muted">Un conteneur s’arrête avec une erreur ou faute de mémoire. Un arrêt demandé (DockFlow, docker stop) ne compte pas.</p>
+                        </div>
+                        <button type="button" class="switch mt-0.5" role="switch" aria-checked="false" data-event="crash"
+                            aria-labelledby="event-crash-label"></button>
+                    </div>
+                    <div class="flex items-start justify-between gap-6">
+                        <div>
+                            <p id="event-restartLoop-label" class="text-sm font-medium">Boucle de redémarrage</p>
+                            <p class="mt-1 text-sm text-muted">Un conteneur s’arrête 3 fois en 5 minutes.</p>
+                        </div>
+                        <button type="button" class="switch mt-0.5" role="switch" aria-checked="false" data-event="restartLoop"
+                            aria-labelledby="event-restartLoop-label"></button>
+                    </div>
+                    <div class="flex items-start justify-between gap-6">
+                        <div>
+                            <p id="event-unhealthy-label" class="text-sm font-medium">Contrôle de santé en échec</p>
+                            <p class="mt-1 text-sm text-muted">Le healthcheck d’un conteneur passe à « unhealthy ».</p>
+                        </div>
+                        <button type="button" class="switch mt-0.5" role="switch" aria-checked="false" data-event="unhealthy"
+                            aria-labelledby="event-unhealthy-label"></button>
+                    </div>
+                    <div class="flex items-start justify-between gap-6">
+                        <div>
+                            <p id="event-resources-label" class="text-sm font-medium">Processeur ou mémoire élevés</p>
+                            <p class="mt-1 text-sm text-muted">L’hôte ou un conteneur dépasse un seuil pendant plusieurs minutes.</p>
+                        </div>
+                        <button type="button" class="switch mt-0.5" role="switch" aria-checked="false" data-event="resources"
+                            aria-labelledby="event-resources-label"></button>
+                    </div>
+                    <div class="flex items-start justify-between gap-6">
+                        <div>
+                            <p id="event-update-label" class="text-sm font-medium">Mise à jour d’image</p>
+                            <p class="mt-1 text-sm text-muted">Une nouvelle version de l’image d’un conteneur est publiée. Vérifié toutes les 6 heures.</p>
+                        </div>
+                        <button type="button" class="switch mt-0.5" role="switch" aria-checked="false" data-event="update"
+                            aria-labelledby="event-update-label"></button>
+                    </div>
+            </div>
+        </section>
+
+        <section class="grid gap-x-10 gap-y-5 border-t border-line py-8 md:grid-cols-[13rem_minmax(0,1fr)]" aria-labelledby="thresholds-title">
+            <div>
+                <h2 id="thresholds-title" class="font-semibold">Seuils</h2>
+                <p class="mt-1 text-sm text-muted">Pour l’alerte processeur ou mémoire. La mémoire d’un conteneur compte en part de celle de l’hôte.</p>
+            </div>
+            <div class="grid max-w-md grid-cols-3 gap-4">
+                <div>
+                    <label for="cpu-threshold" class="label">Processeur (%)</label>
+                    <input type="number" id="cpu-threshold" class="input num" min="1" max="100" step="1" inputmode="numeric" required>
+                </div>
+                <div>
+                    <label for="ram-threshold" class="label">Mémoire (%)</label>
+                    <input type="number" id="ram-threshold" class="input num" min="1" max="100" step="1" inputmode="numeric" required>
+                </div>
+                <div>
+                    <label for="minutes" class="label">Pendant (min)</label>
+                    <input type="number" id="minutes" class="input num" min="1" max="60" step="1" inputmode="numeric" required>
+                </div>
+            </div>
+        </section>
+
+        <div class="border-t border-line pt-8 md:pl-[15.5rem]">
+            <button type="submit" class="btn btn-primary">Enregistrer les alertes</button>
+        </div>
+        </fieldset>
+        </form>
+    </main>
+
+    <div id="toast-container" class="pointer-events-none fixed inset-x-4 bottom-[calc(4.75rem+env(safe-area-inset-bottom))] z-[120] flex flex-col items-end gap-2 sm:left-auto md:bottom-4"
+        role="status" aria-live="polite"></div>
+
+    <nav class="tabbar" aria-label="Sections">
+        <a href="index.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linejoin="round" aria-hidden="true"><path d="m12 3 8 4.5v9L12 21l-8-4.5v-9L12 3Z"/><path d="m4 7.5 8 4.5 8-4.5M12 12v9"/></svg>
+            Conteneurs
+        </a>
+        <a href="resources.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 4v16h16"/><path d="m7 15 4-5 3 3 5-6"/></svg>
+            Ressources
+        </a>
+        <a href="storage.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" aria-hidden="true"><ellipse cx="12" cy="6" rx="8" ry="3"/><path d="M4 6v6c0 1.66 3.58 3 8 3s8-1.34 8-3V6"/><path d="M4 12v6c0 1.66 3.58 3 8 3s8-1.34 8-3v-6"/></svg>
+            Stockage
+        </a>
+        <a href="activity.html">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" aria-hidden="true"><path d="M9 6h11M9 12h11M9 18h11"/><circle cx="4.5" cy="6" r="1" fill="currentColor"/><circle cx="4.5" cy="12" r="1" fill="currentColor"/><circle cx="4.5" cy="18" r="1" fill="currentColor"/></svg>
+            Journal
+        </a>
+        <a href="alerts.html" aria-current="page">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 9a6 6 0 1 1 12 0c0 6 2.5 8 2.5 8h-17S6 15 6 9Z"/><path d="M10 20.5a2.2 2.2 0 0 0 4 0"/></svg>
+            Alertes
+        </a>
+    </nav>
+
+    <script src="./js/pages/alerts.page.js" type="module"></script>
+</body>
+
+</html>

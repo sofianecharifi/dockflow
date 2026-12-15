@@ -6,6 +6,7 @@ import { setReachable, watchConnection } from '../components/offline.js';
 import { initPullToRefresh } from '../components/pull-refresh.js';
 import { showToast } from '../components/toast.js';
 import { toggleMenu } from '../components/UI/menu.js';
+import { saveFile } from '../download.js';
 import { formatBytes, formatDay, formatTime } from '../format.js';
 import {
     buildCsv,
@@ -90,16 +91,6 @@ const peak = (values) => {
 };
 const last = (values) => values.findLast((v) => v !== null) ?? null;
 
-function save(blob, filename) {
-    const url = URL.createObjectURL(blob);
-    const link = element('a');
-    link.href = url;
-    link.download = filename;
-    link.click();
-    // Firefox drops a download whose URL is revoked before it starts.
-    setTimeout(() => URL.revokeObjectURL(url), 1000);
-}
-
 // A serialized SVG loses the page's stylesheet: these are copied onto each node instead.
 const SVG_STYLES = [
     'fill',
@@ -154,12 +145,10 @@ class ResourcesPage {
             this.exportButton.focus();
             this.setZoom(null);
         });
-        // Capacitor's Android WebView has no download handler: a download link does nothing.
-        this.exportButton.hidden = Boolean(window.Capacitor?.isNativePlatform?.());
         this.exportButton.addEventListener('click', () =>
             toggleMenu(this.exportButton, [
-                { label: 'Tableau CSV', onSelect: () => this.exportCsv() },
-                { label: 'Image PNG', onSelect: () => this.exportPng() },
+                { label: 'Tableau CSV', onSelect: () => this.export(() => this.exportCsv()) },
+                { label: 'Image PNG', onSelect: () => this.export(() => this.exportPng()) },
             ]),
         );
         this.picker.addEventListener('click', (event) => {
@@ -614,9 +603,18 @@ class ResourcesPage {
         return `dockflow-ressources-${stamp}.${extension}`;
     }
 
+    async export(run) {
+        try {
+            await run();
+        } catch (error) {
+            console.error(error);
+            showToast('L’export n’a pas pu être enregistré. Réessayez.', 'error');
+        }
+    }
+
     exportCsv() {
         const csv = buildCsv(this.data.ts, this.shown(), ...this.span());
-        save(new Blob([csv], { type: 'text/csv' }), this.exportName('csv'));
+        return saveFile(this.exportName('csv'), csv, 'text/csv');
     }
 
     /** The three charts on the page background, under a title and a legend. */
@@ -677,7 +675,8 @@ class ResourcesPage {
             context.textAlign = 'left';
             context.drawImage(image, pad, y + 22, width, HEIGHT);
         });
-        canvas.toBlob((blob) => save(blob, this.exportName('png')), 'image/png');
+        const blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/png'));
+        await saveFile(this.exportName('png'), blob);
     }
 
     hideHover() {

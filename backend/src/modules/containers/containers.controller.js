@@ -32,6 +32,16 @@ function action(name, run, message) {
     };
 }
 
+/** Runs an action on a whole Compose project; the results say how each container went. */
+function projectAction(name) {
+    return async (req, res) => {
+        const { project } = req.params;
+        const results = await containers.projectAction(project, name);
+        activity.record(req.user.id, `project.${name}`, project);
+        res.json({ results });
+    };
+}
+
 async function downloadLogs(req, res) {
     await containers.streamLogs(req.params.id, res);
 }
@@ -49,5 +59,9 @@ module.exports = {
         containers.pullAndRecreate,
         'Image mise à jour, conteneur recréé.',
     ),
+    projectStart: projectAction('start'),
+    projectStop: projectAction('stop'),
+    projectRestart: projectAction('restart'),
+    projectPull: projectAction('pull'),
     downloadLogs,
 };

@@ -30,6 +30,10 @@ Open DockFlow and create the administrator account (email and a password of at l
 - **Delete**: removes a stopped container. Running containers must be stopped first.
 - **Several at once**: tick containers (on a phone, tap "Sélectionner" first) and start, stop
   or restart them together from the bar at the bottom.
+- **Whole Compose project**: the "⋯" button on a project header offers "Démarrer tout",
+  "Redémarrer tout", "Arrêter tout" and "Mettre à jour" (pulls and recreates, one by one, the
+  containers that have an update). Containers start in `depends_on` order and stop in reverse;
+  DockFlow's own container is never stopped. A toast sums up what worked and what failed.
 
 ## Resources
 
@@ -37,6 +41,21 @@ CPU, memory and disk of each container over the last hour, 24 hours or 7 days, o
 charts that share a time axis. Pick up to 8 containers to compare. Drag across a chart to
 zoom (double-click or "Réinitialiser le zoom" to go back), and export the data as CSV or the
 charts as a PNG image (not in the mobile app).
+
+## Volume backups (admins)
+
+On the Stockage page, "Sauvegarder" on a volume writes a `<volume>-YYYYMMDD-HHmmss.tar.gz`
+archive into a folder **on the Docker server** (default `/var/backups/dockflow`, then the last
+folder used). DockFlow runs a short-lived `busybox` container for this, so the folder is a path
+on the host, not inside DockFlow's container; Docker creates it if missing. System folders
+(`/etc`, `/usr`, `/proc`…) are refused. A volume that a running container writes to may give an
+inconsistent archive: stop those containers first for a reliable copy.
+
+To restore an archive into a volume (existing files are overwritten):
+
+```sh
+docker run --rm -v vol:/data -v /path:/backup alpine tar xzf /backup/file -C /data
+```
 
 ## Logs
 
@@ -49,6 +68,27 @@ a text file.
   amber; a line on standard error without a level counts as an error.
 - **Following**: scrolling up pauses it; the "new lines" button returns to the end and resumes.
 - **Display**: line wrapping and text size are remembered on each device.
+
+## Discord alerts
+
+The **Alertes** page sends a message to a Discord channel when something goes wrong. In Discord,
+open the channel settings › Intégrations › Webhooks › Nouveau webhook, copy its URL, paste it
+on the page, turn on "Envoyer les alertes" and save. "Envoyer un message de test" checks the URL.
+
+Events, each with its own switch:
+
+- **Arrêt inattendu**: a container exits with an error code or is killed for lack of memory.
+  A stop asked for (DockFlow, `docker stop`, `docker compose down`) does not alert.
+- **Boucle de redémarrage**: a container stops 3 times within 5 minutes.
+- **Contrôle de santé en échec**: a container's healthcheck turns unhealthy.
+- **Processeur ou mémoire élevés**: the host or a container stays above the CPU or memory
+  threshold (in %, a container's memory as a share of the host's) for the chosen number of
+  minutes. One alert when it starts, not one a minute.
+- **Mise à jour d'image**: a newer image is published for a container (checked every 6 hours).
+
+The same alert for the same container is sent at most once every 10 minutes. Only admins can
+change these settings; other accounts see them read-only, without the webhook URL. Changes
+appear in the journal.
 
 ## Account and users
 

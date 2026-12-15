@@ -31,6 +31,15 @@ function cell(className, ...children) {
     return td;
 }
 
+const pad = (n) => String(n).padStart(2, '0');
+
+/** The archive's name as the server builds it: "data-20261215-093005.tar.gz". */
+function backupFileName(volume, date = new Date()) {
+    const day = `${date.getFullYear()}${pad(date.getMonth() + 1)}${pad(date.getDate())}`;
+    const time = `${pad(date.getHours())}${pad(date.getMinutes())}${pad(date.getSeconds())}`;
+    return `${volume}-${day}-${time}.tar.gz`;
+}
+
 /** "2 conteneurs", or a grey badge with `unusedLabel` when nothing uses it. */
 function usedBy(count, unusedLabel) {
     if (count > 0) return element('span', 'text-sm', `${count} conteneur${count > 1 ? 's' : ''}`);
@@ -46,6 +55,8 @@ class StoragePage {
         for (const button of document.querySelectorAll('[data-cleanup]')) {
             button.addEventListener('click', () => this.confirmCleanup(button));
         }
+        $('backup-cancel-btn').addEventListener('click', () => $('backup-modal').close());
+        $('backup-form').addEventListener('submit', (e) => this.backup(e));
         this.load();
         this.loadUser();
         initPullToRefresh(() => this.load());
@@ -214,12 +225,22 @@ class StoragePage {
                 remove.hidden = volume.containers > 0;
                 remove.addEventListener('click', () => this.confirmRemoveVolume(volume));
 
+                const save = element('button', 'btn btn-ghost btn-sm', 'Sauvegarder');
+                save.type = 'button';
+                save.dataset.admin = '';
+                save.addEventListener('click', () => this.openBackup(volume));
+
+                const actions = element(
+                    'div',
+                    'flex flex-col items-end gap-1 sm:flex-row sm:justify-end',
+                );
+                actions.append(save, remove);
                 const row = element('tr');
                 row.append(
                     cell('max-w-[22rem]', name),
                     cell('num text-right', volume.size < 0 ? '–' : formatBytes(volume.size)),
                     cell('', usedBy(volume.containers, 'Inutilisé')),
-                    cell('text-right', remove),
+                    cell('', actions),
                 );
                 return row;
             }),
@@ -303,6 +324,46 @@ class StoragePage {
                     () => `« ${name} » est supprimée.`,
                 ),
         });
+    }
+
+    openBackup(volume) {
+        this.backupVolume = volume;
+        const label = volume.anonymous ? volume.name.slice(0, 12) : volume.name;
+        $('backup-title').textContent = `Sauvegarder le volume « ${label} »`;
+        $('backup-in-use').hidden = volume.containers === 0;
+        $('backup-path').value = this.data.backupDir;
+        $('backup-file').textContent = backupFileName(volume.name);
+        $('backup-error').hidden = true;
+        $('backup-modal').showModal();
+    }
+
+    async backup(e) {
+        e.preventDefault();
+        const button = $('backup-submit-btn');
+        const error = $('backup-error');
+        const path = $('backup-path').value.trim();
+        error.hidden = true;
+        button.disabled = true;
+        button.textContent = 'Sauvegarde…';
+        try {
+            const result = await apiJson(
+                `/api/storage/volumes/${encodeURIComponent(this.backupVolume.name)}/backup`,
+                { method: 'POST', body: { path } },
+            );
+            this.data.backupDir = result.file.slice(0, result.file.lastIndexOf('/'));
+            $('backup-modal').close();
+            showToast(
+                `Sauvegardé dans ${result.file} (${formatBytes(result.size)}).`,
+                'success',
+                8000,
+            );
+        } catch (err) {
+            error.textContent = err.message || 'La sauvegarde a échoué.';
+            error.hidden = false;
+        } finally {
+            button.disabled = false;
+            button.textContent = 'Sauvegarder';
+        }
     }
 
     confirmRemoveVolume(volume) {

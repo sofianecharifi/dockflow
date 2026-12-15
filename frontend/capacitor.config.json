@@ -11,6 +11,9 @@
     },
     "CapacitorCookies": {
       "enabled": true
+    },
+    "SystemBars": {
+      "initialViewportFitValueHint": "cover"
     }
   }
 }
