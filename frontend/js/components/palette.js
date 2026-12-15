@@ -9,6 +9,7 @@ const PAGES = [
     { label: 'Ressources', hint: 'Page', href: 'resources.html' },
     { label: 'Stockage', hint: 'Page', href: 'storage.html' },
     { label: 'Journal', hint: 'Page', href: 'activity.html' },
+    { label: 'Alertes', hint: 'Page', href: 'alerts.html' },
     { label: 'Compte', hint: 'Page', href: 'account.html' },
 ];
 

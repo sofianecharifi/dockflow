@@ -7,6 +7,7 @@ const { corsOptions } = require('./config/cors');
 const { nodeEnv, trustProxy } = require('./config/env');
 const { errorHandler, HttpError } = require('./lib/http-error');
 const activityRoutes = require('./modules/activity/activity.routes');
+const alertsRoutes = require('./modules/alerts/alerts.routes');
 const authRoutes = require('./modules/auth/auth.routes');
 const containersRoutes = require('./modules/containers/containers.routes');
 const storageRoutes = require('./modules/storage/storage.routes');
@@ -51,6 +52,7 @@ function createApp() {
     app.use('/api/storage', storageRoutes);
     app.use('/api/system', systemRoutes);
     app.use('/api/activity', activityRoutes);
+    app.use('/api/alerts', alertsRoutes);
     app.use('/api', () => {
         throw new HttpError(404, 'Route introuvable.');
     });

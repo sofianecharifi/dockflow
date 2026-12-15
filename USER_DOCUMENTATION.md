@@ -50,6 +50,27 @@ a text file.
 - **Following**: scrolling up pauses it; the "new lines" button returns to the end and resumes.
 - **Display**: line wrapping and text size are remembered on each device.
 
+## Discord alerts
+
+The **Alertes** page sends a message to a Discord channel when something goes wrong. In Discord,
+open the channel settings › Intégrations › Webhooks › Nouveau webhook, copy its URL, paste it
+on the page, turn on "Envoyer les alertes" and save. "Envoyer un message de test" checks the URL.
+
+Events, each with its own switch:
+
+- **Arrêt inattendu**: a container exits with an error code or is killed for lack of memory.
+  A stop asked for (DockFlow, `docker stop`, `docker compose down`) does not alert.
+- **Boucle de redémarrage**: a container stops 3 times within 5 minutes.
+- **Contrôle de santé en échec**: a container's healthcheck turns unhealthy.
+- **Processeur ou mémoire élevés**: the host or a container stays above the CPU or memory
+  threshold (in %, a container's memory as a share of the host's) for the chosen number of
+  minutes. One alert when it starts, not one a minute.
+- **Mise à jour d'image**: a newer image is published for a container (checked every 6 hours).
+
+The same alert for the same container is sent at most once every 10 minutes. Only admins can
+change these settings; other accounts see them read-only, without the webhook URL. Changes
+appear in the journal.
+
 ## Account and users
 
 - **Account**: change your name, email or password. Changing the password signs out your

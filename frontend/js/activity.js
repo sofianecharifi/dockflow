@@ -12,6 +12,7 @@ const VERBS = {
     'image.prune-unused': 'a supprimé les images inutilisées :',
     'volume.remove': 'a supprimé le volume',
     'build-cache.prune': 'a vidé le cache de build :',
+    'alerts.update': 'a modifié les alertes Discord :',
     'user.create': 'a ajouté l’utilisateur',
     'user.update': 'a modifié l’utilisateur',
     'user.remove': 'a supprimé l’utilisateur',

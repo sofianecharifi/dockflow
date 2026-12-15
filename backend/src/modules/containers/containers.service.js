@@ -1,3 +1,4 @@
+const { EventEmitter } = require('node:events');
 const os = require('node:os');
 const docker = require('../../lib/docker');
 const { HttpError } = require('../../lib/http-error');
@@ -362,6 +363,9 @@ async function streamLogs(id, res) {
     res.on('close', () => logs.destroy());
 }
 
+// Every event of the one Docker event stream, for other listeners (the alerts).
+const containerEvents = new EventEmitter();
+
 /**
  * Calls onChange whenever a container is created, started, stopped or removed, so clients
  * see state changes at once instead of at the next stats tick. Reconnects if Docker restarts.
@@ -377,7 +381,19 @@ function watchContainerEvents(onChange) {
                 query: {
                     filters: {
                         type: ['container'],
-                        event: ['create', 'start', 'die', 'pause', 'unpause', 'destroy', 'rename'],
+                        event: [
+                            'create',
+                            'start',
+                            'die',
+                            'pause',
+                            'unpause',
+                            'destroy',
+                            'rename',
+                            // For the alerts: kill tells a requested stop from a crash.
+                            'kill',
+                            'oom',
+                            'health_status',
+                        ],
                     },
                 },
             });
@@ -388,6 +404,7 @@ function watchContainerEvents(onChange) {
             await docker.readJsonLines(events, (event) => {
                 invalidateCaches();
                 onChange(event);
+                containerEvents.emit('event', event);
             });
         } catch {
             // Docker is down or restarting: the stats loop reports it, this only retries.
@@ -418,4 +435,5 @@ module.exports = {
     openLogs,
     streamLogs,
     watchContainerEvents,
+    containerEvents,
 };
