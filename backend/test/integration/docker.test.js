@@ -324,6 +324,34 @@ test('back up a volume to a host folder', { timeout: 120_000 }, async (t) => {
     assert.equal(journal.body[0].target, `${volume} vers ${res.body.file}`);
     assert.equal((await request('GET', '/storage', { token })).body.backupDir, dir);
 
+    // The browser sees the folder and its archive, but neither plain files nor links.
+    fs.symlinkSync('/etc', path.join(path.dirname(dir), 'link'));
+    fs.writeFileSync(path.join(path.dirname(dir), 'notes.txt'), 'x');
+    const parent = await request(
+        'GET',
+        `/storage/browse?path=${encodeURIComponent(path.dirname(dir))}`,
+        { token },
+    );
+    assert.equal(parent.status, 200, JSON.stringify(parent.body));
+    assert.deepEqual(parent.body.folders, [{ name: 'out', forbidden: false }]);
+    assert.deepEqual(parent.body.backups, []);
+    const inside = await request('GET', `/storage/browse?path=${encodeURIComponent(dir)}`, {
+        token,
+    });
+    assert.deepEqual(
+        inside.body.backups.map((b) => b.name),
+        [path.basename(res.body.file)],
+    );
+    assert.equal(inside.body.backups[0].size, res.body.size);
+    assert.equal(inside.body.parent, path.dirname(dir));
+    const absent = await request(
+        'GET',
+        `/storage/browse?path=${encodeURIComponent(`${dir}/nope`)}`,
+        { token },
+    );
+    assert.equal(absent.body.exists, false);
+    assert.equal((await request('GET', '/storage/browse?path=/proc', { token })).status, 400);
+
     const missing = await request('POST', '/storage/volumes/no-such-volume/backup', {
         token,
         body: { path: dir },

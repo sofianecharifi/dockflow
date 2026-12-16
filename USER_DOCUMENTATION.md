@@ -51,6 +51,12 @@ on the host, not inside DockFlow's container; Docker creates it if missing. Syst
 (`/etc`, `/usr`, `/proc`…) are refused. A volume that a running container writes to may give an
 inconsistent archive: stop those containers first for a reliable copy.
 
+The dialog has a folder browser: click through the server's folders or the path above the list,
+type a path with the pencil, or add "Nouveau dossier" (created at backup time). Each folder also
+lists the `.tar.gz` archives already in it, newest first. Browsing mounts the host's root
+read-only in a `busybox` container; symbolic links are not shown and system folders cannot be
+opened.
+
 To restore an archive into a volume (existing files are overwritten):
 
 ```sh

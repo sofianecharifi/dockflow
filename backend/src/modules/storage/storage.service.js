@@ -150,8 +150,8 @@ function backupDir() {
     return getSetting.get()?.value ?? DEFAULT_BACKUP_DIR;
 }
 
-/** Returns `dir` without trailing slashes, or throws a 400 if it is not a safe host folder. */
-function assertBackupDir(dir) {
+/** Returns `dir` normalised, without trailing slashes ("" for "/"), or throws a 400. */
+function cleanPath(dir) {
     if (
         typeof dir !== 'string' ||
         !dir.startsWith('/') ||
@@ -162,7 +162,12 @@ function assertBackupDir(dir) {
     ) {
         throw new HttpError(400, 'Indiquez un chemin absolu valide, sans « .. ».');
     }
-    const clean = path.posix.normalize(dir).replace(/\/+$/, '');
+    return path.posix.normalize(dir).replace(/\/+$/, '');
+}
+
+/** Returns `dir` without trailing slashes, or throws a 400 if it is not a safe host folder. */
+function assertBackupDir(dir) {
+    const clean = cleanPath(dir);
     if (clean === '' || FORBIDDEN_DIRS.test(clean)) {
         throw new HttpError(400, 'Ce dossier système ne peut pas recevoir de sauvegarde.');
     }
@@ -191,6 +196,29 @@ async function backupVolume(name, dir) {
         if (err.statusCode === 404) throw new HttpError(404, 'Volume introuvable.');
         throw err;
     }
+    const { StatusCode, output } = await runHelper({
+        // A partial archive is worse than none. The size is printed for the answer.
+        Cmd: [
+            'sh',
+            '-c',
+            'tar czf "$FILE" -C /data . && wc -c < "$FILE" || { rm -f "$FILE"; exit 1; }',
+        ],
+        Env: [`FILE=/backup/${path.posix.basename(file)}`],
+        Labels: { 'dockflow.role': 'volume-backup' },
+        Binds: [`${name}:/data:ro`, `${dir}:/backup`],
+    });
+    if (StatusCode !== 0) {
+        throw new HttpError(500, `La sauvegarde a échoué : ${output || `code ${StatusCode}`}`);
+    }
+    saveSetting.run(dir);
+    return { file, size: Number(output.split(/\s+/).at(-1)) || 0 };
+}
+
+/**
+ * Runs a short-lived busybox container with no network and resolves with its exit code and
+ * output. DockFlow itself usually runs in a container: this is how it reaches the host's folders.
+ */
+async function runHelper({ Cmd, Env = [], Labels, Binds }) {
     // Pulling only when missing: an offline host with the image still works.
     await docker
         .request('GET', `/images/${BACKUP_IMAGE}/json`)
@@ -199,17 +227,12 @@ async function backupVolume(name, dir) {
     const { Id } = await docker.request('POST', '/containers/create', {
         body: {
             Image: BACKUP_IMAGE,
-            // A partial archive is worse than none. The size is printed for the answer.
-            Cmd: [
-                'sh',
-                '-c',
-                'tar czf "$FILE" -C /data . && wc -c < "$FILE" || { rm -f "$FILE"; exit 1; }',
-            ],
-            Env: [`FILE=/backup/${path.posix.basename(file)}`],
+            Cmd,
+            Env,
             // A TTY keeps the output one raw stream, easy to read back.
             Tty: true,
-            Labels: { 'dockflow.role': 'volume-backup' },
-            HostConfig: { Binds: [`${name}:/data:ro`, `${dir}:/backup`], NetworkMode: 'none' },
+            Labels,
+            HostConfig: { Binds, NetworkMode: 'none' },
         },
     });
     try {
@@ -220,17 +243,66 @@ async function backupVolume(name, dir) {
                 query: { stdout: 1, stderr: 1 },
             })) ?? '',
         ).trim();
-        if (StatusCode !== 0) {
-            throw new HttpError(500, `La sauvegarde a échoué : ${output || `code ${StatusCode}`}`);
-        }
-        saveSetting.run(dir);
-        return { file, size: Number(output.split(/\s+/).at(-1)) || 0 };
+        return { StatusCode, output };
     } finally {
         // Removed here rather than with AutoRemove: the logs above must be read first.
         await docker
             .request('DELETE', `/containers/${Id}`, { query: { force: 1 } })
             .catch(() => {});
     }
+}
+
+const MAX_ENTRIES = 500;
+
+/** Parses `stat -c '%F|%s|%Y|%n'` lines into folders and backup archives. */
+function parseListing(output, dir) {
+    const folders = [];
+    const backups = [];
+    for (const line of output.replace(/\r/g, '').split('\n')) {
+        const [type, size, modified, ...rest] = line.split('|');
+        const name = rest.join('|');
+        if (!name || name.includes('/')) continue;
+        if (type === 'directory') {
+            folders.push({ name, forbidden: FORBIDDEN_DIRS.test(`${dir}/${name}`) });
+        } else if (type === 'regular file' && /\.(tar\.gz|tgz)$/.test(name)) {
+            backups.push({ name, size: Number(size), modified: Number(modified) * 1000 });
+        }
+    }
+    // Hidden folders last; the newest archive first.
+    folders.sort(
+        (a, b) =>
+            a.name.startsWith('.') - b.name.startsWith('.') ||
+            a.name.localeCompare(b.name, 'fr', { numeric: true, sensitivity: 'base' }),
+    );
+    backups.sort((a, b) => b.modified - a.modified);
+    return { folders: folders.slice(0, MAX_ENTRIES), backups: backups.slice(0, MAX_ENTRIES) };
+}
+
+/**
+ * Lists the folders and backup archives in a host folder, for the backup dialog's browser.
+ * The host's root is mounted read-only; system folders are never listed.
+ * shortcut: symbolic links are left out (they would resolve inside the helper container).
+ */
+async function browse(dir) {
+    const clean = cleanPath(dir);
+    if (FORBIDDEN_DIRS.test(clean)) {
+        throw new HttpError(400, 'Ce dossier système ne peut pas être parcouru.');
+    }
+    const { StatusCode, output } = await runHelper({
+        Cmd: [
+            'sh',
+            '-c',
+            'cd "/host$DIR" 2>/dev/null || exit 3; for f in * .[!.]* ..?*; do [ -e "$f" ] && stat -c \'%F|%s|%Y|%n\' -- "$f"; done; exit 0',
+        ],
+        Env: [`DIR=${clean}`],
+        Labels: { 'dockflow.role': 'folder-browse' },
+        Binds: ['/:/host:ro'],
+    });
+    const current = clean || '/';
+    const parent = clean ? path.posix.dirname(clean) : null;
+    if (StatusCode === 3) return { path: current, parent, exists: false, folders: [], backups: [] };
+    if (StatusCode !== 0) throw new HttpError(500, `Lecture du dossier impossible : ${output}`);
+    return { path: current, parent, exists: true, ...parseListing(output, clean) };
 }
 
 module.exports = {
@@ -245,4 +317,6 @@ module.exports = {
     assertBackupDir,
     backupFileName,
     backupVolume,
+    browse,
+    parseListing,
 };
