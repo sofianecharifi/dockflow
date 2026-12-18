@@ -148,7 +148,7 @@ function openContainer(id) {
     }
 }
 
-export async function openPalette() {
+async function openPalette() {
     if (!dialog) build();
     if (dialog.open) return;
     const input = dialog.querySelector('input');

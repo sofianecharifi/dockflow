@@ -1,13 +1,7 @@
 import { API_BASE } from '../api/fetch.js';
 import { portHref, portLabel } from '../containers.js';
+import { element } from '../dom.js';
 import { describeStatus } from '../format.js';
-
-function element(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-}
 
 const DOTS =
     '<svg class="h-4 w-4" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><circle cx="5" cy="12" r="1.75"/><circle cx="12" cy="12" r="1.75"/><circle cx="19" cy="12" r="1.75"/></svg>';
@@ -21,7 +15,7 @@ function actionButton(label, className, action, id) {
 }
 
 /** The host name the user reached DockFlow through: published ports answer there too. */
-export function serverHostname() {
+function serverHostname() {
     try {
         return API_BASE ? new URL(API_BASE).hostname : window.location.hostname;
     } catch {

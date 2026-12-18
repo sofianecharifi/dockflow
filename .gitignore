@@ -13,19 +13,9 @@ node_modules/
 *.sqlite3
 *.log
 
-# Personal/Temp Documentation files
-help.md
-archi_backend.md
-admin_setup_plan.txt
-RECAP.md
-
 # IDE Settings
 .vscode/
 .idea/
-*.suo
-*.ntvs*
-*.njsproj
-*.sln
 *.swp
 .DS_Store
 Thumbs.db

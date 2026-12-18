@@ -1,6 +1,6 @@
 // Logs and confirmation dialogs. Both are native <dialog> elements: the browser handles
 // focus, Escape and the backdrop.
-import { getToken } from '../auth.store.js';
+import { API_BASE, fetchWithAuth } from '../api/fetch.js';
 import { saveFile } from '../download.js';
 import { showToast } from './toast.js';
 
@@ -19,16 +19,14 @@ export function openLogsModal(id, name, socket, logsView) {
 }
 
 async function downloadLogs(dialog, button) {
-    const isApp = window.Capacitor || window.__TAURI__;
-    const API_BASE = isApp ? localStorage.getItem('dockflow_api_url') || '' : '';
     const { containerId, containerName } = dialog.dataset;
 
     button.disabled = true;
     button.textContent = 'Téléchargement…';
     try {
-        const response = await fetch(`${API_BASE}/api/containers/${containerId}/logs/download`, {
-            headers: { Authorization: `Bearer ${getToken()}` },
-        });
+        const response = await fetchWithAuth(
+            `${API_BASE}/api/containers/${containerId}/logs/download`,
+        );
         if (!response.ok) throw new Error(`HTTP ${response.status}`);
         await saveFile(`${containerName || containerId}-logs.txt`, await response.blob());
     } catch (error) {

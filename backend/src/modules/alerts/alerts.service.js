@@ -342,7 +342,6 @@ function startAlerts() {
 
 module.exports = {
     isWebhookUrl,
-    getSettings,
     publicSettings,
     saveSettings,
     post,

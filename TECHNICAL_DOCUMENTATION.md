@@ -35,7 +35,7 @@ Errors always have the shape `{ "message": "..." }` (messages are in French).
 | Method | Path                                | Access | Notes                                     |
 | ------ | ----------------------------------- | ------ | ----------------------------------------- |
 | GET    | `/api/auth/setup/status`            | public | `{ setupRequired }`                       |
-| POST   | `/api/auth/setup`                   | public | `{ email, password }`, only once          |
+| POST   | `/api/auth/setup`                   | public | `{ email, password, code }`, only once    |
 | POST   | `/api/auth/login`                   | public | `{ email, password }` → `{ token }`       |
 | POST   | `/api/auth/refresh`                 | cookie | → `{ token }`                             |
 | POST   | `/api/auth/logout`                  | cookie |                                           |

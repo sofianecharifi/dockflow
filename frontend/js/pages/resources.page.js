@@ -6,6 +6,7 @@ import { setReachable, watchConnection } from '../components/offline.js';
 import { initPullToRefresh } from '../components/pull-refresh.js';
 import { showToast } from '../components/toast.js';
 import { toggleMenu } from '../components/UI/menu.js';
+import { element } from '../dom.js';
 import { saveFile } from '../download.js';
 import { formatBytes, formatDay, formatTime } from '../format.js';
 import {
@@ -67,13 +68,6 @@ const METRICS = [
         format: formatBytes,
     },
 ];
-
-function element(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-}
 
 function svg(tag, attributes = {}) {
     const node = document.createElementNS(SVG, tag);

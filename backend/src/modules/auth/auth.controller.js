@@ -3,9 +3,9 @@ const { build, cookieSecure, terminalEnabled } = require('../../config/env');
 const { requireStrings, assertEmail, assertPassword } = require('../../lib/validate');
 const users = require('../users/users.service');
 const auth = require('./auth.service');
+const { ELEVATION_TTL_SECONDS } = require('./tokens');
 
 const REFRESH_COOKIE = 'dockflow_refresh_token';
-const { ELEVATION_TTL_SECONDS } = require('./tokens');
 
 // Secure whenever the request came over HTTPS (directly, or through a proxy trusted with
 // TRUST_PROXY), so the session cookie never travels in clear once HTTPS is in place.

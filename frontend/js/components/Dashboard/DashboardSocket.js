@@ -1,3 +1,4 @@
+import { API_BASE } from '../../api/fetch.js';
 import { fetchUserProfile, getToken } from '../../auth.store.js';
 import { setReachable } from '../offline.js';
 
@@ -23,7 +24,6 @@ export class DashboardSocket {
     connect() {
         if (this.socket || typeof io === 'undefined') return;
 
-        const API_BASE = localStorage.getItem('dockflow_api_url') || '';
         this.socket = io(API_BASE || window.location.origin, { auth: { token: getToken() } });
 
         this.socket.on('connect_error', (err) => {

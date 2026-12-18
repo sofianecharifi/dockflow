@@ -7,9 +7,6 @@
     "build": "npm run build:css && node build.js",
     "android:sync": "npm run build && npx cap sync android"
   },
-  "keywords": [],
-  "author": "",
-  "license": "ISC",
   "type": "commonjs",
   "dependencies": {
     "@capacitor/android": "^8.3.4",

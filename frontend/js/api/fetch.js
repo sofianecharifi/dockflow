@@ -1,9 +1,11 @@
 import { clearToken, getToken, saveToken } from '../auth.store.js';
 
-const isApp = window.Capacitor || window.__TAURI__;
-export let API_BASE = '';
-if (isApp) {
-    API_BASE = localStorage.getItem('dockflow_api_url');
+// The web UI is served by DockFlow itself; the desktop and mobile apps talk to the server
+// address typed on server.html.
+export const isApp = Boolean(window.Capacitor || window.__TAURI__);
+export const API_BASE = isApp ? (localStorage.getItem('dockflow_api_url') ?? '') : '';
+if (isApp && !API_BASE && !window.location.href.includes('server.html')) {
+    window.location.href = 'server.html';
 }
 
 // One refresh at a time: every request that hits a 401 meanwhile waits for the same one.

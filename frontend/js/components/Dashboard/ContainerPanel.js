@@ -2,17 +2,11 @@
 // drawer on a desktop, a bottom sheet on a phone (same <dialog>, styled by .drawer).
 import { getContainerDetails } from '../../api/containers.api.js';
 import { describeRestartPolicy } from '../../containers.js';
+import { element } from '../../dom.js';
 import { describeStatus } from '../../format.js';
 import { createPorts } from '../row.js';
 
 const dateFormat = new Intl.DateTimeFormat('fr-FR', { dateStyle: 'long', timeStyle: 'short' });
-
-function element(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-}
 
 function button(label, className, action, id) {
     const node = element('button', className, label);

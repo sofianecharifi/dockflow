@@ -12,7 +12,7 @@ export function containerMatches(container, search) {
 }
 
 /** Running containers first, then by name: what needs attention is at the top. */
-export function compareContainers(a, b) {
+function compareContainers(a, b) {
     return (
         (b.state === 'running') - (a.state === 'running') ||
         (a.name || '').localeCompare(b.name || '')

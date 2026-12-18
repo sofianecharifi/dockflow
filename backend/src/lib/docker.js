@@ -45,12 +45,7 @@ function stream(method, path, { query, body } = {}) {
                 if (res.statusCode < 300) {
                     return resolve(res);
                 }
-                const text = await readAll(res);
-                let message = text.trim() || `Docker answered ${res.statusCode}`;
-                try {
-                    message = JSON.parse(text).message ?? message;
-                } catch {}
-                reject(new DockerError(res.statusCode, message));
+                reject(await toDockerError(res));
             },
         );
         req.on('error', reject);
@@ -64,6 +59,16 @@ async function readAll(res) {
         text += chunk;
     }
     return text;
+}
+
+/** A failed response as an error carrying Docker's own message. */
+async function toDockerError(res) {
+    const text = await readAll(res);
+    let message = text.trim() || `Docker answered ${res.statusCode}`;
+    try {
+        message = JSON.parse(text).message ?? message;
+    } catch {}
+    return new DockerError(res.statusCode, message);
 }
 
 /** Sends a request and resolves with the parsed JSON body, the text body, or null if empty. */
@@ -161,17 +166,10 @@ function hijack(path, body) {
             resolve(socket);
         });
         // A plain response means Docker refused the upgrade (unknown exec, stopped container).
-        req.on('response', async (res) => {
-            const text = await readAll(res);
-            let message = text.trim() || `Docker answered ${res.statusCode}`;
-            try {
-                message = JSON.parse(text).message ?? message;
-            } catch {}
-            reject(new DockerError(res.statusCode, message));
-        });
+        req.on('response', async (res) => reject(await toDockerError(res)));
         req.on('error', reject);
         req.end(payload);
     });
 }
 
-module.exports = { DockerError, hasTag, request, stream, pull, hijack, readJsonLines, demuxLogs };
+module.exports = { hasTag, request, stream, pull, hijack, readJsonLines, demuxLogs };
