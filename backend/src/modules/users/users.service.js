@@ -4,7 +4,6 @@ const { HttpError } = require('../../lib/http-error');
 const { revokeLiveSessions } = require('../../lib/session-events');
 
 const BCRYPT_ROUNDS = 10;
-// Emails are stored in lower case: sign-in ignores case, and "Bob@x.fr" cannot be added twice.
 const PUBLIC_COLUMNS = 'id, email, username, role, created_at, updated_at';
 
 function hashPassword(password) {
@@ -34,7 +33,10 @@ function countAdmins() {
     return db.prepare("SELECT COUNT(*) AS count FROM users WHERE role = 'admin'").get().count;
 }
 
-/** Synchronous insert, for callers that must check and write without yielding in between. */
+/**
+ * Synchronous insert, for callers that must check and write without yielding in between.
+ * Emails are stored in lower case: sign-in ignores case, and "Bob@x.fr" cannot be added twice.
+ */
 function insert({ email, username, passwordHash, role }) {
     try {
         db.prepare('INSERT INTO users (email, username, password, role) VALUES (?, ?, ?, ?)').run(
@@ -125,7 +127,6 @@ module.exports = {
     update,
     updateProfile,
     setPassword,
-    revokeSessions,
     revokeAccessTokens,
     remove,
 };

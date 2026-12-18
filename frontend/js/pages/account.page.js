@@ -12,6 +12,7 @@ import { showHttpsWarning } from '../components/https-warning.js';
 import { openConfirmationModal } from '../components/modal.js';
 import { showToast } from '../components/toast.js';
 import { describeDevice } from '../device.js';
+import { busy } from '../dom.js';
 import { formatDay, formatTime } from '../format.js';
 
 showHttpsWarning();
@@ -43,17 +44,6 @@ function showBuild(build) {
             ? `Image construite le ${builtAtFormat.format(builtAt)}.`
             : '';
     $('version-tag').textContent = `Tag Docker : sha-${short}`;
-}
-
-/** Runs a form's async submit with its button disabled and relabelled meanwhile. */
-function busy(button, pendingLabel, task) {
-    const label = button.textContent;
-    button.disabled = true;
-    button.textContent = pendingLabel;
-    return task().finally(() => {
-        button.disabled = false;
-        button.textContent = label;
-    });
 }
 
 class AccountPage {

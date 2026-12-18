@@ -1,4 +1,5 @@
 import { apiJson } from '../api/api.js';
+import { element } from '../dom.js';
 import { formatAge, formatBytes } from '../format.js';
 
 const FOLDER_ICON =
@@ -29,13 +30,6 @@ export function childPath(dir, name) {
     const clean = name.trim();
     if (!clean || clean === '.' || clean === '..' || /[/:\p{Cc}]/u.test(clean)) return null;
     return `${dir === '/' ? '' : dir}/${clean}`;
-}
-
-function element(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
 }
 
 function row(icon, label, { onClick, className = '', meta, disabled } = {}) {

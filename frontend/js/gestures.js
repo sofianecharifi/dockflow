@@ -1,9 +1,9 @@
 // Touch gesture math for pull to refresh and row swipes. No DOM, so it is unit-tested.
 
 /** How far a finger moves (px) before a gesture picks a direction. */
-export const SLOP = 8;
+const SLOP = 8;
 /** A flick this fast (px/ms) decides a swipe whatever its distance. */
-export const FLICK = 0.4;
+const FLICK = 0.4;
 /** Pull to refresh: the indicator comes down at most PULL_MAX px and arms at PULL_THRESHOLD. */
 export const PULL_MAX = 120;
 export const PULL_THRESHOLD = 56;

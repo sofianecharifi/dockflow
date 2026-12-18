@@ -5,18 +5,12 @@ import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
 import { initPullToRefresh } from '../components/pull-refresh.js';
 import { showToast } from '../components/toast.js';
+import { element } from '../dom.js';
 import { formatDay, formatTime } from '../format.js';
 
 showHttpsWarning();
 
 const PAGE_SIZE = 50;
-
-function element(tag, className, text) {
-    const node = document.createElement(tag);
-    if (className) node.className = className;
-    if (text !== undefined) node.textContent = text;
-    return node;
-}
 
 class ActivityPage {
     constructor() {

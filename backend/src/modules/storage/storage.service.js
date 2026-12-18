@@ -184,9 +184,8 @@ function backupFileName(volume, date = new Date()) {
 }
 
 /**
- * Archives a volume into `dir` on the Docker host, through a short-lived container: DockFlow
- * itself usually runs in a container and cannot write to the host's folders. Docker creates
- * `dir` if missing. Resolves with the archive's host path and size in bytes.
+ * Archives a volume into `dir` on the Docker host, through a helper container (see runHelper).
+ * Docker creates `dir` if missing. Resolves with the archive's host path and size in bytes.
  */
 async function backupVolume(name, dir) {
     const file = `${dir}/${backupFileName(name)}`;
@@ -312,7 +311,6 @@ module.exports = {
     removeVolume,
     pruneBuildCache,
     invalidate,
-    BACKUP_IMAGE,
     backupDir,
     assertBackupDir,
     backupFileName,

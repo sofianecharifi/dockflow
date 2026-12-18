@@ -1,13 +1,4 @@
-import { fetchWithAuth } from './fetch.js';
-
-const isApp = window.Capacitor || window.__TAURI__;
-let API_BASE = '';
-if (isApp) {
-    API_BASE = localStorage.getItem('dockflow_api_url');
-    if (!API_BASE && !window.location.href.includes('server.html')) {
-        window.location.href = 'server.html';
-    }
-}
+import { API_BASE, fetchWithAuth } from './fetch.js';
 
 /** Reads an error response: the server's message, and its code (e.g. docker_unavailable). */
 async function failure(response, fallback) {
@@ -40,26 +31,10 @@ export async function actionProject(project, action) {
 }
 
 export async function actionContainer(id, action) {
-    // map action to method
-    const method = action === 'remove' ? 'DELETE' : 'POST';
-
-    const url =
-        action === 'remove'
-            ? `${API_BASE}/api/containers/${id}`
-            : `${API_BASE}/api/containers/${id}/${action}`;
-
-    const response = await fetchWithAuth(url, {
-        method: method,
+    const base = `${API_BASE}/api/containers/${encodeURIComponent(id)}`;
+    const response = await fetchWithAuth(action === 'remove' ? base : `${base}/${action}`, {
+        method: action === 'remove' ? 'DELETE' : 'POST',
     });
-
-    if (!response.ok) {
-        if (response.status === 401) {
-            throw new Error('Session expirée');
-        }
-        // get backend err
-        const errData = await response.json().catch(() => ({}));
-        throw new Error(errData.message || `Erreur lors de l'action ${action}`);
-    }
-
-    return await response.json();
+    if (!response.ok) throw await failure(response, `Erreur lors de l'action ${action}`);
+    return response.json();
 }

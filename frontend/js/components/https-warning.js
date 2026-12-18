@@ -1,12 +1,7 @@
+import { API_BASE, isApp } from '../api/fetch.js';
 import { isInsecureAddress } from '../security.js';
 
 const DISMISSED_KEY = 'dockflow_http_warning_dismissed';
-
-/** The server this page talks to: the page's own origin, or the address set in the apps. */
-function serverAddress() {
-    const isApp = window.Capacitor || window.__TAURI__;
-    return isApp ? localStorage.getItem('dockflow_api_url') || '' : window.location.origin;
-}
 
 /**
  * Shows a banner at the top of the page when DockFlow is reached over plain HTTP: the
@@ -14,7 +9,7 @@ function serverAddress() {
  * It can be hidden for the browser session, not for good.
  */
 export function showHttpsWarning() {
-    const address = serverAddress();
+    const address = isApp ? API_BASE : window.location.origin;
     if (!isInsecureAddress(address) || sessionStorage.getItem(DISMISSED_KEY)) return;
 
     const banner = document.createElement('div');

@@ -4,22 +4,12 @@ import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
 import { initPullToRefresh } from '../components/pull-refresh.js';
 import { showToast } from '../components/toast.js';
+import { busy } from '../dom.js';
 
 showHttpsWarning();
 
 const $ = (id) => document.getElementById(id);
 const switches = () => document.querySelectorAll('#alerts-form [role="switch"]');
-
-/** Runs a task with its button disabled and relabelled meanwhile. */
-function busy(button, pendingLabel, task) {
-    const label = button.textContent;
-    button.disabled = true;
-    button.textContent = pendingLabel;
-    return task().finally(() => {
-        button.disabled = false;
-        button.textContent = label;
-    });
-}
 
 class AlertsPage {
     constructor() {

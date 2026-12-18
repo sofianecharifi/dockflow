@@ -1,7 +1,7 @@
 // Ranking of the command palette. No DOM, so it is unit-tested.
 
 /** Lowercase without accents, so "arrete" finds "Arrêté". */
-export function fold(text) {
+function fold(text) {
     return text
         .normalize('NFD')
         .replace(/[\u0300-\u036f]/g, '')
