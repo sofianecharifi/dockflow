@@ -101,6 +101,8 @@ appear in the journal.
 
 - **Account**: change your name, email or password. Changing the password signs out your
   other devices.
+- **Session**: a device stays signed in for 7 days after its last use, new tabs included. On a
+  shared computer, sign out from the account menu.
 - **Display**: theme (system, light or dark) and, in dark, a pure black background.
 - **Users** (admins): create accounts with the `admin` or `user` role. Users can see
   everything but cannot change containers or accounts.

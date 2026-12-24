@@ -3,7 +3,6 @@ import {
     clearToken,
     deleteAccount,
     fetchUserProfile,
-    getToken,
     updatePassword,
     updateUserProfile,
 } from '../auth.store.js';
@@ -402,8 +401,4 @@ class AccountPage {
     }
 }
 
-if (getToken()) {
-    new AccountPage();
-} else {
-    window.location.href = 'login.html';
-}
+new AccountPage();
