@@ -84,7 +84,11 @@ test('pullAndRecreate', async (t) => {
         const { query, body } = create.arguments[2];
         assert.equal(query.name, 'web');
         assert.equal(body.Image, 'nginx:latest');
-        assert.deepEqual(body.HostConfig, { RestartPolicy: { Name: 'always' } });
+        assert.deepEqual(body.HostConfig, {
+            RestartPolicy: { Name: 'always' },
+            Mounts: [],
+            Binds: [],
+        });
         // The old short id alias would point at a container that no longer exists.
         assert.deepEqual(Object.keys(body.NetworkingConfig.EndpointsConfig), ['front']);
         assert.deepEqual(body.NetworkingConfig.EndpointsConfig.front.Aliases, ['web']);
@@ -128,6 +132,41 @@ test('pullAndRecreate', async (t) => {
         assert.equal(body.Cmd, undefined);
         assert.equal(body.Hostname, undefined);
         assert.equal(body.Image, 'nginx:latest');
+    });
+
+    await t.test('keeps the data of anonymous volumes', async (t) => {
+        const bind = { Type: 'bind', Source: '/srv', Target: '/srv' };
+        fakeDocker(t, {
+            info: inspectInfo({
+                HostConfig: {
+                    Binds: ['named:/named:rw'],
+                    Mounts: [bind, { Type: 'volume', Target: '/cache' }],
+                },
+                Mounts: [
+                    { Type: 'volume', Name: 'named', Destination: '/named', RW: true },
+                    { Type: 'bind', Source: '/srv', Destination: '/srv', RW: true },
+                    { Type: 'volume', Name: 'anon1', Destination: '/data', RW: true },
+                    { Type: 'volume', Name: 'anon2', Destination: '/cache', RW: false },
+                ],
+            }),
+        });
+        await pullAndRecreate('web');
+
+        const create = docker.request.mock.calls.find(
+            (c) => c.arguments[1] === '/containers/create',
+        );
+        assert.deepEqual(create.arguments[2].body.HostConfig, {
+            Mounts: [bind],
+            Binds: ['named:/named:rw', 'anon1:/data', 'anon2:/cache:ro'],
+        });
+    });
+
+    await t.test('refuses a container Docker deletes when it stops', async (t) => {
+        const { steps } = fakeDocker(t, {
+            info: inspectInfo({ HostConfig: { AutoRemove: true } }),
+        });
+        await assert.rejects(pullAndRecreate('web'), { status: 409 });
+        assert.deepEqual(steps(), []);
     });
 
     await t.test('rolls back to the old container when the new one fails to start', async (t) => {

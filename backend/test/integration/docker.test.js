@@ -40,6 +40,8 @@ async function createTestContainer() {
             StopTimeout: 1,
             Env: ['DOCKFLOW_TEST_SECRET=must-not-leak'],
             ExposedPorts: { '80/tcp': {} },
+            // An anonymous volume: its data must survive an update.
+            Volumes: { '/data': {} },
             Labels: {
                 'com.docker.compose.project': `${NAME}-project`,
                 'com.docker.compose.service': 'web',
@@ -57,7 +59,7 @@ async function createTestContainer() {
 
 async function cleanUp() {
     for (const { Id } of await listTestContainers()) {
-        await docker.request('DELETE', `/containers/${Id}`, { query: { force: 1 } });
+        await docker.request('DELETE', `/containers/${Id}`, { query: { force: 1, v: 1 } });
     }
     for (const name of NETWORKS) {
         await docker.request('DELETE', `/networks/${name}`).catch(() => {});
@@ -212,6 +214,7 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         assert.notEqual(after.Id, before.Id);
         assert.equal(after.State.Running, true);
         assert.deepEqual(after.Config.Cmd, before.Config.Cmd);
+        assert.equal(after.Mounts[0].Name, before.Mounts[0].Name);
         assert.deepEqual(Object.keys(after.NetworkSettings.Networks).sort(), [...NETWORKS].sort());
         // The old container is removed, not left behind under its temporary name.
         assert.equal((await listTestContainers()).length, 1);
