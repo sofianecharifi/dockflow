@@ -14,7 +14,8 @@ const { initWebSockets } = require('./modules/websockets/socket');
  */
 function createServer() {
     const server = http.createServer(createApp());
-    const sockets = initWebSockets(new Server(server, { cors: corsOptions }));
+    const io = new Server(server, { cors: corsOptions });
+    const sockets = initWebSockets(io);
     const stopHistory = startHistory();
     const stopContainerMetrics = startContainerMetrics();
     const stopAlerts = startAlerts();
@@ -29,6 +30,9 @@ function createServer() {
         stopUpdateChecks();
         stopAlerts();
     });
+    // As PID 1 in its container, Node ignores SIGTERM: `docker stop` would wait 10 s, then kill it.
+    // Requests under way (an image update) finish first.
+    process.once('SIGTERM', () => io.close(() => process.exit()));
     return server;
 }
 

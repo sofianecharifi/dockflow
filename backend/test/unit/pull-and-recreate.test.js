@@ -1,9 +1,9 @@
 const assert = require('node:assert/strict');
-const os = require('node:os');
 const { test } = require('node:test');
 const timers = require('node:timers/promises');
 const docker = require('../../src/lib/docker');
 const { pullAndRecreate } = require('../../src/modules/containers/containers.service');
+const { runInContainer } = require('../helpers');
 
 const OLD_ID = 'f'.repeat(64);
 const NEW_ID = 'e'.repeat(64);
@@ -44,7 +44,6 @@ function fakeDocker(
 ) {
     const calls = [];
     t.mock.method(timers, 'setTimeout', async () => {});
-    t.mock.method(os, 'hostname', () => 'dockflow-host');
     t.mock.method(docker, 'pull', async (image) => {
         calls.push({ step: 'pull', image });
     });
@@ -257,7 +256,7 @@ test('pullAndRecreate', async (t) => {
 
     await t.test('refuses to recreate the container DockFlow runs in', async (t) => {
         const { steps } = fakeDocker(t);
-        os.hostname.mock.mockImplementation(() => OLD_ID.slice(0, 12));
+        runInContainer(t, OLD_ID);
         await assert.rejects(pullAndRecreate('web'), { status: 409 });
         assert.deepEqual(steps(), []);
     });

@@ -1,5 +1,5 @@
 const { EventEmitter } = require('node:events');
-const os = require('node:os');
+const fs = require('node:fs');
 const timers = require('node:timers/promises');
 const docker = require('../../lib/docker');
 const { HttpError } = require('../../lib/http-error');
@@ -228,10 +228,17 @@ function remove(id) {
     });
 }
 
-// Inside Docker the hostname defaults to the short id of the container DockFlow runs in.
+// Docker mounts these three files from /…/containers/<id>/. The hostname would not do: it is the
+// host's with network_mode: host, and anything with `hostname:`.
+const OWN_MOUNT = /\/([0-9a-f]{64})\/\S+ \/etc\/(?:hostname|hosts|resolv\.conf) /;
+
+/** Whether `id` (full) is the container DockFlow runs in. */
 function isOwnContainer(id) {
-    const hostname = os.hostname();
-    return /^[0-9a-f]{12}$/.test(hostname) && id.startsWith(hostname);
+    try {
+        return OWN_MOUNT.exec(fs.readFileSync('/proc/self/mountinfo', 'utf8'))?.[1] === id;
+    } catch {
+        return false; // Not on Linux, so not in a container.
+    }
 }
 
 function endpointConfig(network, oldShortId) {
