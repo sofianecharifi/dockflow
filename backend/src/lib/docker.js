@@ -141,6 +141,16 @@ function demuxLogs(res, tty, onData) {
 }
 
 /**
+ * Memory a container really uses, as `docker stats` counts it: `usage` also holds the file cache,
+ * which the kernel takes back when needed. The key is total_inactive_file on cgroup v1.
+ */
+function memoryUsed({ usage, stats } = {}) {
+    if (!usage) return null;
+    const cache = stats?.total_inactive_file ?? stats?.inactive_file ?? 0;
+    return cache < usage ? usage - cache : usage;
+}
+
+/**
  * Sends a request that Docker upgrades to a raw two-way stream (exec start with stdin) and
  * resolves with the socket. Keep-alive is off: the connection belongs to the stream.
  */
@@ -172,4 +182,4 @@ function hijack(path, body) {
     });
 }
 
-module.exports = { hasTag, request, stream, pull, hijack, readJsonLines, demuxLogs };
+module.exports = { hasTag, request, stream, pull, hijack, readJsonLines, demuxLogs, memoryUsed };

@@ -174,7 +174,7 @@ async function memoryUsage(id) {
             query: { stream: 0, 'one-shot': 1 },
         });
         return {
-            ramUsage: stats.memory_stats?.usage || 0,
+            ramUsage: docker.memoryUsed(stats.memory_stats) ?? 0,
             ramLimit: stats.memory_stats?.limit || 0,
         };
     } catch {
