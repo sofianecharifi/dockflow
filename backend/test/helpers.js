@@ -1,6 +1,7 @@
 // The test script preloads env.js; requiring it here too covers a file run on its own.
 require('./env');
 const { once } = require('node:events');
+const fs = require('node:fs');
 const { after } = require('node:test');
 const { currentSetupCode } = require('../src/modules/auth/auth.service');
 const { createServer } = require('../src/server');
@@ -48,4 +49,10 @@ async function setupAndLogin(request, credentials = ADMIN) {
     return { token: res.body.token, cookie: res.cookie };
 }
 
-module.exports = { startServer, setupAndLogin, setupBody, ADMIN };
+/** Makes the code under test believe it runs in container `id`. */
+function runInContainer(t, id) {
+    const line = `115 97 254:0 /docker/containers/${id}/hosts /etc/hosts rw - ext4 /dev/vda rw`;
+    t.mock.method(fs, 'readFileSync', () => line);
+}
+
+module.exports = { runInContainer, startServer, setupAndLogin, setupBody, ADMIN };
