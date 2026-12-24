@@ -1,5 +1,6 @@
 // Interactive shell in a container, for admins: a Docker exec with a TTY, bridged to the
 // socket. One terminal per socket; opening another closes the previous one.
+const { randomUUID } = require('node:crypto');
 const { StringDecoder } = require('node:string_decoder');
 const { terminalEnabled } = require('../../config/env');
 const docker = require('../../lib/docker');
@@ -10,6 +11,11 @@ const containers = require('../containers/containers.service');
 
 // bash when the image has it, sh otherwise (Alpine, BusyBox, slim images).
 const SHELL = ['sh', '-c', 'if command -v bash >/dev/null 2>&1; then exec bash; else exec sh; fi'];
+// Docker leaves the shell and its programs running when the connection ends. Hang up on them, as
+// closing a real terminal does: they are the processes carrying the session's variable.
+const HANG_UP = `for p in /proc/[0-9]*; do
+    tr '\\0' '\\n' < $p/environ | grep -qx "DOCKFLOW_TERMINAL=$1" && kill -HUP "\${p#/proc/}"
+done 2>/dev/null`;
 const MAX_SIZE = 500;
 // A forgotten terminal does not stay open: it closes after this long without a keystroke.
 const IDLE_TIMEOUT_MS = 15 * 60 * 1000;
@@ -20,6 +26,7 @@ function clampSize(value, fallback) {
 }
 
 async function openExec(id, cols, rows) {
+    const marker = randomUUID();
     const { Id: execId } = await docker.request(
         'POST',
         `/containers/${encodeURIComponent(id)}/exec`,
@@ -30,7 +37,12 @@ async function openExec(id, cols, rows) {
                 AttachStderr: true,
                 Tty: true,
                 Cmd: SHELL,
-                Env: ['TERM=xterm-256color', `COLUMNS=${cols}`, `LINES=${rows}`],
+                Env: [
+                    'TERM=xterm-256color',
+                    `COLUMNS=${cols}`,
+                    `LINES=${rows}`,
+                    `DOCKFLOW_TERMINAL=${marker}`,
+                ],
             },
         },
     );
@@ -39,7 +51,19 @@ async function openExec(id, cols, rows) {
         Tty: true,
         ConsoleSize: [rows, cols],
     });
-    return { execId, stream };
+    return { id, execId, marker, stream };
+}
+
+async function hangUp({ id, marker, stream }) {
+    stream.destroy();
+    try {
+        const { Id } = await docker.request('POST', `/containers/${encodeURIComponent(id)}/exec`, {
+            body: { Cmd: ['sh', '-c', HANG_UP, 'sh', marker] },
+        });
+        await docker.request('POST', `/exec/${Id}/start`, { body: { Detach: true } });
+    } catch {
+        // The container stopped, and its shells with it.
+    }
 }
 
 function describeError(err) {
@@ -56,7 +80,7 @@ function handleTerminal(socket) {
     const close = () => {
         generation++;
         clearTimeout(idleTimer);
-        session?.stream.destroy();
+        if (session) hangUp(session);
         session = null;
     };
 
@@ -100,7 +124,7 @@ function handleTerminal(socket) {
         try {
             const opened = await openExec(id, size.cols, size.rows);
             if (request !== generation) {
-                opened.stream.destroy();
+                hangUp(opened);
                 return;
             }
             session = opened;

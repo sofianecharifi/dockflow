@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
+const { setTimeout: sleep } = require('node:timers/promises');
 const { io } = require('socket.io-client');
 const docker = require('../../src/lib/docker');
 const updates = require('../../src/modules/containers/updates.service');
@@ -170,6 +171,16 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         }
         socket.emit('terminal-input', 'exit\n');
         await once(socket, 'terminal-exit');
+
+        // A terminal closed on a running program leaves nothing behind in the container.
+        const running = async () =>
+            (await docker.request('GET', `/containers/${NAME}/top`)).Processes.flat().join('\n');
+        socket.emit('terminal-open', { id: NAME, cols: 100, rows: 30, elevation });
+        await once(socket, 'terminal-ready');
+        socket.emit('terminal-input', 'sleep 4242\n');
+        while (!(await running()).includes('sleep 4242')) await sleep(50);
+        socket.emit('terminal-close');
+        while (/sleep 4242|^sh$/m.test(await running())) await sleep(50);
     });
 
     await t.test('refuse a shell in a missing container', async () => {
