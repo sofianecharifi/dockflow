@@ -1,5 +1,5 @@
 import { apiJson } from '../api/api.js';
-import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
+import { clearToken, fetchUserProfile } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
 import { setReachable, watchConnection } from '../components/offline.js';
@@ -705,8 +705,4 @@ class ResourcesPage {
     }
 }
 
-if (getToken()) {
-    new ResourcesPage();
-} else {
-    window.location.href = 'login.html';
-}
+new ResourcesPage();

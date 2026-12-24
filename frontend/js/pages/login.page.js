@@ -1,4 +1,5 @@
 import { checkSetupStatusRequest, loginRequest } from '../api/auth.api.js';
+import { refreshOnce } from '../api/fetch.js';
 import { getToken, saveToken } from '../auth.store.js';
 import { showHttpsWarning } from '../components/https-warning.js';
 import { bindPasswordToggle } from '../components/password-toggle.js';
@@ -19,8 +20,10 @@ if (getToken()) {
             'Le compte administrateur est créé. Connectez-vous pour continuer.';
     } else {
         checkSetupStatusRequest()
-            .then(({ setupRequired }) => {
+            .then(async ({ setupRequired }) => {
                 if (setupRequired) window.location.href = 'setup.html';
+                // Still signed in from another tab or an earlier visit: no form to fill.
+                else if (await refreshOnce()) window.location.href = 'index.html';
             })
             .catch((err) => console.error('Setup status check failed:', err));
     }
