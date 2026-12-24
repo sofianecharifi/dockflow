@@ -1,4 +1,4 @@
-import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
+import { clearToken, fetchUserProfile } from '../auth.store.js';
 import { ContainerActions } from '../components/Dashboard/ContainerActions.js';
 import { ContainerGrid } from '../components/Dashboard/ContainerGrid.js';
 import { ContainerPanel } from '../components/Dashboard/ContainerPanel.js';
@@ -37,10 +37,6 @@ function bootSequence(hostPanel) {
 }
 
 async function start() {
-    if (!getToken()) {
-        window.location.href = 'login.html';
-        return;
-    }
     initHeader();
     watchConnection([
         document.querySelector('[aria-labelledby="host-name"]'),

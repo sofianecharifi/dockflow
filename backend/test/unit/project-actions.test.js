@@ -1,8 +1,8 @@
 const assert = require('node:assert/strict');
-const os = require('node:os');
 const { test } = require('node:test');
 const docker = require('../../src/lib/docker');
 const { projectAction, startBatches } = require('../../src/modules/containers/containers.service');
+const { runInContainer } = require('../helpers');
 
 /** A container as Docker lists it, in service `service` depending on `deps`. */
 function listed(service, { state = 'running', deps = [], id = service } = {}) {
@@ -46,7 +46,6 @@ test('startBatches survives a dependency cycle', () => {
 
 function fakeProject(t, containers, { fail } = {}) {
     const calls = [];
-    t.mock.method(os, 'hostname', () => 'dockflow-host');
     t.mock.method(docker, 'request', async (method, path, options) => {
         if (method === 'GET') {
             assert.deepEqual(options.query.filters, { label: ['com.docker.compose.project=app'] });
@@ -93,9 +92,9 @@ test('projectAction', async (t) => {
     });
 
     await t.test('never stops the container DockFlow runs in', async (t) => {
-        const self = listed('dockflow', { id: `${'a'.repeat(12)}${'b'.repeat(52)}` });
+        const self = listed('dockflow', { id: 'a'.repeat(64) });
         const calls = fakeProject(t, [self, listed('db')]);
-        t.mock.method(os, 'hostname', () => 'a'.repeat(12));
+        runInContainer(t, self.Id);
         const results = await projectAction('app', 'stop');
         assert.deepEqual(calls, ['stop db']);
         assert.equal(results.find((r) => r.id === self.Id).ok, false);

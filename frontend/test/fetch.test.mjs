@@ -37,6 +37,14 @@ test('an expired token is refreshed once, then every waiting request is retried'
     assert.equal(sessionStorage.getItem('df_session'), 'new');
 });
 
+test('a new tab, without a token, gets one from the session cookie', async () => {
+    sessionStorage.removeItem('df_session');
+    fakeServer(200);
+    assert.equal((await fetchWithAuth('/api/a')).status, 200);
+    assert.equal(sessionStorage.getItem('df_session'), 'new');
+    assert.equal(window.location.href, 'index.html');
+});
+
 test('a session that cannot be refreshed answers 401 and goes to the login page', async () => {
     sessionStorage.setItem('df_session', 'old');
     fakeServer(401);

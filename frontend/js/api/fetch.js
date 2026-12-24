@@ -25,16 +25,13 @@ async function refreshToken() {
     } catch (err) {
         console.error('Token refresh failed', err);
         clearToken();
-        if (!window.location.href.includes('login.html')) {
-            window.location.href = 'login.html';
-        }
         return null;
     }
 }
 
 // Each refresh replaces the session cookie: two tabs refreshing at once would present the same
 // one, and the server would sign the second out. The lock makes the second wait for the new one.
-function refreshOnce() {
+export function refreshOnce() {
     refreshing ??= (
         navigator.locks ? navigator.locks.request('dockflow-refresh', refreshToken) : refreshToken()
     ).finally(() => {
@@ -45,7 +42,8 @@ function refreshOnce() {
 
 /**
  * Fetch wrapper that adds the Authorization header and, on a 401, refreshes the token once and
- * retries the request.
+ * retries the request, or goes to the login page. A new tab has no token yet: its first request
+ * gets one here, from the session cookie.
  */
 export async function fetchWithAuth(url, options = {}) {
     const token = getToken();
@@ -62,6 +60,7 @@ export async function fetchWithAuth(url, options = {}) {
     }
     const newToken = await refreshOnce();
     if (!newToken) {
+        window.location.href = 'login.html';
         return response;
     }
     options.headers.Authorization = `Bearer ${newToken}`;

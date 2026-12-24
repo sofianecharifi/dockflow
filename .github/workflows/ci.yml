@@ -2,7 +2,12 @@ name: CI
 
 on:
   push:
+    # docker-publish.yml runs these jobs on main.
+    branches-ignore: [main]
+    tags: ["**"]
   pull_request:
+  # Called by docker-publish.yml, which only publishes once these jobs pass.
+  workflow_call:
 
 jobs:
   lint:

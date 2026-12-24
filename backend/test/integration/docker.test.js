@@ -6,6 +6,7 @@ const fs = require('node:fs');
 const os = require('node:os');
 const path = require('node:path');
 const { test } = require('node:test');
+const { setTimeout: sleep } = require('node:timers/promises');
 const { io } = require('socket.io-client');
 const docker = require('../../src/lib/docker');
 const updates = require('../../src/modules/containers/updates.service');
@@ -40,6 +41,8 @@ async function createTestContainer() {
             StopTimeout: 1,
             Env: ['DOCKFLOW_TEST_SECRET=must-not-leak'],
             ExposedPorts: { '80/tcp': {} },
+            // An anonymous volume: its data must survive an update.
+            Volumes: { '/data': {} },
             Labels: {
                 'com.docker.compose.project': `${NAME}-project`,
                 'com.docker.compose.service': 'web',
@@ -57,7 +60,7 @@ async function createTestContainer() {
 
 async function cleanUp() {
     for (const { Id } of await listTestContainers()) {
-        await docker.request('DELETE', `/containers/${Id}`, { query: { force: 1 } });
+        await docker.request('DELETE', `/containers/${Id}`, { query: { force: 1, v: 1 } });
     }
     for (const name of NETWORKS) {
         await docker.request('DELETE', `/networks/${name}`).catch(() => {});
@@ -168,6 +171,16 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         }
         socket.emit('terminal-input', 'exit\n');
         await once(socket, 'terminal-exit');
+
+        // A terminal closed on a running program leaves nothing behind in the container.
+        const running = async () =>
+            (await docker.request('GET', `/containers/${NAME}/top`)).Processes.flat().join('\n');
+        socket.emit('terminal-open', { id: NAME, cols: 100, rows: 30, elevation });
+        await once(socket, 'terminal-ready');
+        socket.emit('terminal-input', 'sleep 4242\n');
+        while (!(await running()).includes('sleep 4242')) await sleep(50);
+        socket.emit('terminal-close');
+        while (/sleep 4242|^sh$/m.test(await running())) await sleep(50);
     });
 
     await t.test('refuse a shell in a missing container', async () => {
@@ -212,6 +225,7 @@ test('containers against a real Docker daemon', { timeout: 120_000 }, async (t) 
         assert.notEqual(after.Id, before.Id);
         assert.equal(after.State.Running, true);
         assert.deepEqual(after.Config.Cmd, before.Config.Cmd);
+        assert.equal(after.Mounts[0].Name, before.Mounts[0].Name);
         assert.deepEqual(Object.keys(after.NetworkSettings.Networks).sort(), [...NETWORKS].sort());
         // The old container is removed, not left behind under its temporary name.
         assert.equal((await listTestContainers()).length, 1);

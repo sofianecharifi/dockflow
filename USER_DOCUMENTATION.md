@@ -26,7 +26,8 @@ Open DockFlow and create the administrator account (email and a password of at l
 
 - **Start / Stop / Restart**
 - **Pull l'image & Recréer**: pulls the newest version of the container's image and recreates the container
-  with the same settings. If anything fails, the previous container is put back.
+  with the same settings and volumes. If anything fails, or the new container crashes within
+  5 seconds, the previous container is put back.
 - **Delete**: removes a stopped container. Running containers must be stopped first.
 - **Several at once**: tick containers (on a phone, tap "Sélectionner" first) and start, stop
   or restart them together from the bar at the bottom.
@@ -100,6 +101,8 @@ appear in the journal.
 
 - **Account**: change your name, email or password. Changing the password signs out your
   other devices.
+- **Session**: a device stays signed in for 7 days after its last use, new tabs included. On a
+  shared computer, sign out from the account menu.
 - **Display**: theme (system, light or dark) and, in dark, a pure black background.
 - **Users** (admins): create accounts with the `admin` or `user` role. Users can see
   everything but cannot change containers or accounts.

@@ -1,6 +1,6 @@
 import { activityDescription } from '../activity.js';
 import { apiJson } from '../api/api.js';
-import { clearToken, fetchUserProfile, getToken } from '../auth.store.js';
+import { clearToken, fetchUserProfile } from '../auth.store.js';
 import { initHeader, setHeaderUser } from '../components/header.js';
 import { showHttpsWarning } from '../components/https-warning.js';
 import { initPullToRefresh } from '../components/pull-refresh.js';
@@ -93,10 +93,4 @@ class ActivityPage {
     }
 }
 
-document.addEventListener('DOMContentLoaded', () => {
-    if (!getToken()) {
-        window.location.href = 'login.html';
-        return;
-    }
-    new ActivityPage();
-});
+document.addEventListener('DOMContentLoaded', () => new ActivityPage());

@@ -1,7 +1,7 @@
 const assert = require('node:assert/strict');
 const { PassThrough } = require('node:stream');
 const { test } = require('node:test');
-const { demuxLogs } = require('../../src/lib/docker');
+const { demuxLogs, memoryUsed } = require('../../src/lib/docker');
 
 function frame(type, text) {
     const payload = Buffer.from(text);
@@ -51,4 +51,15 @@ test('hasTag tells a bare repository from one with a tag or digest', () => {
     for (const image of ['nginx:1.27', 'localhost:5000/app:v2', 'app@sha256:abc']) {
         assert.equal(hasTag(image), true, image);
     }
+});
+
+test('memoryUsed leaves out the file cache, like docker stats', () => {
+    assert.equal(memoryUsed({ usage: 600, stats: { inactive_file: 580 } }), 20);
+    // cgroup v1 reports both: only the total covers the child cgroups.
+    const v1 = { inactive_file: 1, total_inactive_file: 500 };
+    assert.equal(memoryUsed({ usage: 600, stats: v1 }), 100);
+    assert.equal(memoryUsed({ usage: 600 }), 600);
+    // A stopped container has no figures.
+    assert.equal(memoryUsed({}), null);
+    assert.equal(memoryUsed(undefined), null);
 });

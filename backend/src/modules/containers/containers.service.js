@@ -1,5 +1,6 @@
 const { EventEmitter } = require('node:events');
-const os = require('node:os');
+const fs = require('node:fs');
+const timers = require('node:timers/promises');
 const docker = require('../../lib/docker');
 const { HttpError } = require('../../lib/http-error');
 const updates = require('./updates.service');
@@ -173,7 +174,7 @@ async function memoryUsage(id) {
             query: { stream: 0, 'one-shot': 1 },
         });
         return {
-            ramUsage: stats.memory_stats?.usage || 0,
+            ramUsage: docker.memoryUsed(stats.memory_stats) ?? 0,
             ramLimit: stats.memory_stats?.limit || 0,
         };
     } catch {
@@ -227,10 +228,17 @@ function remove(id) {
     });
 }
 
-// Inside Docker the hostname defaults to the short id of the container DockFlow runs in.
+// Docker mounts these three files from /…/containers/<id>/. The hostname would not do: it is the
+// host's with network_mode: host, and anything with `hostname:`.
+const OWN_MOUNT = /\/([0-9a-f]{64})\/\S+ \/etc\/(?:hostname|hosts|resolv\.conf) /;
+
+/** Whether `id` (full) is the container DockFlow runs in. */
 function isOwnContainer(id) {
-    const hostname = os.hostname();
-    return /^[0-9a-f]{12}$/.test(hostname) && id.startsWith(hostname);
+    try {
+        return OWN_MOUNT.exec(fs.readFileSync('/proc/self/mountinfo', 'utf8'))?.[1] === id;
+    } catch {
+        return false; // Not on Linux, so not in a container.
+    }
 }
 
 function endpointConfig(network, oldShortId) {
@@ -263,8 +271,43 @@ function ownConfig(config, imageConfig, shortId) {
 }
 
 /**
- * Pulls the image and recreates the container with the same config and networks.
- * The old container is only renamed until the new one runs, so any failure is rolled back.
+ * The host config with the container's anonymous volumes named as binds. Only `Mounts` knows their
+ * names: without this the new container gets new, empty ones and its data seems lost.
+ */
+function hostConfigWithVolumes({ HostConfig, Mounts = [] }) {
+    const binds = HostConfig.Binds ?? [];
+    const mounts = (HostConfig.Mounts ?? []).filter((m) => m.Type !== 'volume' || m.Source);
+    const named = new Set([...binds.map((b) => b.split(':')[0]), ...mounts.map((m) => m.Source)]);
+    const anonymous = Mounts.filter((m) => m.Type === 'volume' && !named.has(m.Name));
+    return {
+        ...HostConfig,
+        Mounts: mounts,
+        Binds: [
+            ...binds,
+            ...anonymous.map((m) => `${m.Name}:${m.Destination}${m.RW === false ? ':ro' : ''}`),
+        ],
+    };
+}
+
+// shortcut: a crash later than this goes unseen; wait for the healthcheck if that ever matters.
+const SETTLE_MS = 5000;
+
+/** Throws when the container just started has crashed or is restarting in a loop. */
+async function assertSettled(id) {
+    await timers.setTimeout(SETTLE_MS);
+    const { State, RestartCount } = await docker.request('GET', path(id));
+    if (RestartCount > 0 || (!State.Running && State.ExitCode !== 0)) {
+        throw new HttpError(
+            409,
+            `La nouvelle version s’arrête juste après son démarrage (code ${State.ExitCode}) : l’ancien conteneur est remis en place.`,
+        );
+    }
+}
+
+/**
+ * Pulls the image and recreates the container with the same config, volumes and networks.
+ * The old container is only renamed until the new one runs, so any failure (a crash in
+ * its first seconds included) is rolled back.
  */
 async function pullAndRecreate(id) {
     const info = await withContainer(() => docker.request('GET', path(id)));
@@ -277,6 +320,13 @@ async function pullAndRecreate(id) {
     }
     if (isOwnContainer(info.Id)) {
         throw new HttpError(409, 'DockFlow ne peut pas recréer son propre conteneur.');
+    }
+    // Docker deletes it, anonymous volumes included, at the stop below: nothing to roll back to.
+    if (info.HostConfig.AutoRemove) {
+        throw new HttpError(
+            409,
+            'Ce conteneur est supprimé dès qu’il s’arrête (--rm) : mise à jour impossible.',
+        );
     }
 
     // The image the container runs, by id: unknown, nothing is left out of the config.
@@ -304,7 +354,7 @@ async function pullAndRecreate(id) {
             query: { name },
             body: {
                 ...ownConfig(info.Config, oldImage?.Config ?? {}, shortId),
-                HostConfig: info.HostConfig,
+                HostConfig: hostConfigWithVolumes(info),
                 NetworkingConfig: firstNetwork && {
                     EndpointsConfig: {
                         [firstNetwork[0]]: endpointConfig(firstNetwork[1], shortId),
@@ -319,6 +369,7 @@ async function pullAndRecreate(id) {
             });
         }
         await docker.request('POST', path(createdId, 'start'));
+        await assertSettled(createdId);
     } catch (err) {
         if (createdId) {
             await docker
