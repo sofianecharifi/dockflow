@@ -48,7 +48,7 @@ async function sample(counters) {
                     c.name,
                     now,
                     cpu,
-                    stats.memory_stats?.usage ?? null,
+                    docker.memoryUsed(stats.memory_stats),
                     sizes.get(c.id)?.sizeRw ?? null,
                 ];
             } catch {
