@@ -1,5 +1,6 @@
 const { EventEmitter } = require('node:events');
 const os = require('node:os');
+const timers = require('node:timers/promises');
 const docker = require('../../lib/docker');
 const { HttpError } = require('../../lib/http-error');
 const updates = require('./updates.service');
@@ -281,9 +282,25 @@ function hostConfigWithVolumes({ HostConfig, Mounts = [] }) {
     };
 }
 
+// shortcut: a crash later than this goes unseen; wait for the healthcheck if that ever matters.
+const SETTLE_MS = 5000;
+
+/** Throws when the container just started has crashed or is restarting in a loop. */
+async function assertSettled(id) {
+    await timers.setTimeout(SETTLE_MS);
+    const { State, RestartCount } = await docker.request('GET', path(id));
+    if (RestartCount > 0 || (!State.Running && State.ExitCode !== 0)) {
+        throw new HttpError(
+            409,
+            `La nouvelle version s’arrête juste après son démarrage (code ${State.ExitCode}) : l’ancien conteneur est remis en place.`,
+        );
+    }
+}
+
 /**
  * Pulls the image and recreates the container with the same config, volumes and networks.
- * The old container is only renamed until the new one runs, so any failure is rolled back.
+ * The old container is only renamed until the new one runs, so any failure (a crash in
+ * its first seconds included) is rolled back.
  */
 async function pullAndRecreate(id) {
     const info = await withContainer(() => docker.request('GET', path(id)));
@@ -345,6 +362,7 @@ async function pullAndRecreate(id) {
             });
         }
         await docker.request('POST', path(createdId, 'start'));
+        await assertSettled(createdId);
     } catch (err) {
         if (createdId) {
             await docker
