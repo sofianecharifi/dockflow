@@ -60,11 +60,12 @@ rejected with `400`, because Docker client libraries put it in the URL path unes
 
 ### Pull & recreate
 
-1. Pull `Config.Image` (refused for untagged images and for DockFlow's own container).
+1. Pull `Config.Image` (refused for untagged images, `--rm` containers and DockFlow's own container).
 2. Stop the container and rename it `<name>-old-<timestamp>`.
-3. Create the new container with the same config, host config and networks, then start it.
-4. Remove the old container. If step 3 fails, the new container is removed and the old one
-   is renamed back and restarted.
+3. Create the new container with the same config, host config, volumes (anonymous ones
+   included) and networks, then start it and check it for 5 seconds.
+4. Remove the old container. If step 3 fails, or the new container crashes within those
+   5 seconds, it is removed and the old one is renamed back and restarted.
 
 ## WebSocket events
 

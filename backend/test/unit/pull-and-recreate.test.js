@@ -1,6 +1,7 @@
 const assert = require('node:assert/strict');
 const os = require('node:os');
 const { test } = require('node:test');
+const timers = require('node:timers/promises');
 const docker = require('../../src/lib/docker');
 const { pullAndRecreate } = require('../../src/modules/containers/containers.service');
 
@@ -35,17 +36,22 @@ function stepName(method, path) {
 
 /**
  * Replaces the Docker client with a fake that records every call. `fail` names the step that
- * throws, to exercise the rollback.
+ * throws, to exercise the rollback; `started` is what the new container looks like once started.
  */
-function fakeDocker(t, { info = inspectInfo(), image = { Config: {} }, fail } = {}) {
+function fakeDocker(
+    t,
+    { info = inspectInfo(), image = { Config: {} }, started = info, fail } = {},
+) {
     const calls = [];
+    t.mock.method(timers, 'setTimeout', async () => {});
     t.mock.method(os, 'hostname', () => 'dockflow-host');
     t.mock.method(docker, 'pull', async (image) => {
         calls.push({ step: 'pull', image });
     });
     t.mock.method(docker, 'request', async (method, path, options = {}) => {
         if (method === 'GET') {
-            return path.startsWith('/images/') ? image : info;
+            if (path.startsWith('/images/')) return image;
+            return path.includes(NEW_ID) ? started : info;
         }
         const step = stepName(method, path);
         calls.push({ step, path, ...options });
@@ -184,6 +190,30 @@ test('pullAndRecreate', async (t) => {
             ['old.rename', 'web'],
             ['old.start'],
         ]);
+    });
+
+    for (const [title, started] of [
+        ['exits on an error', { State: { Running: false, ExitCode: 1 }, RestartCount: 0 }],
+        ['restarts in a loop', { State: { Running: true, ExitCode: 0 }, RestartCount: 2 }],
+    ]) {
+        await t.test(`rolls back when the new container ${title}`, async (t) => {
+            const { steps } = fakeDocker(t, { started });
+            await assert.rejects(pullAndRecreate('web'), { status: 409 });
+            assert.deepEqual(steps().slice(-4), [
+                ['new.start'],
+                ['new.remove'],
+                ['old.rename', 'web'],
+                ['old.start'],
+            ]);
+        });
+    }
+
+    await t.test('accepts a one-shot container that finished without error', async (t) => {
+        const { steps } = fakeDocker(t, {
+            started: { State: { Running: false, ExitCode: 0 }, RestartCount: 0 },
+        });
+        await pullAndRecreate('web');
+        assert.deepEqual(steps().at(-1), ['old.remove']);
     });
 
     await t.test('rolls back when the new container cannot be created', async (t) => {
