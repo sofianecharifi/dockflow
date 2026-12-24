@@ -263,7 +263,26 @@ function ownConfig(config, imageConfig, shortId) {
 }
 
 /**
- * Pulls the image and recreates the container with the same config and networks.
+ * The host config with the container's anonymous volumes named as binds. Only `Mounts` knows their
+ * names: without this the new container gets new, empty ones and its data seems lost.
+ */
+function hostConfigWithVolumes({ HostConfig, Mounts = [] }) {
+    const binds = HostConfig.Binds ?? [];
+    const mounts = (HostConfig.Mounts ?? []).filter((m) => m.Type !== 'volume' || m.Source);
+    const named = new Set([...binds.map((b) => b.split(':')[0]), ...mounts.map((m) => m.Source)]);
+    const anonymous = Mounts.filter((m) => m.Type === 'volume' && !named.has(m.Name));
+    return {
+        ...HostConfig,
+        Mounts: mounts,
+        Binds: [
+            ...binds,
+            ...anonymous.map((m) => `${m.Name}:${m.Destination}${m.RW === false ? ':ro' : ''}`),
+        ],
+    };
+}
+
+/**
+ * Pulls the image and recreates the container with the same config, volumes and networks.
  * The old container is only renamed until the new one runs, so any failure is rolled back.
  */
 async function pullAndRecreate(id) {
@@ -277,6 +296,13 @@ async function pullAndRecreate(id) {
     }
     if (isOwnContainer(info.Id)) {
         throw new HttpError(409, 'DockFlow ne peut pas recréer son propre conteneur.');
+    }
+    // Docker deletes it, anonymous volumes included, at the stop below: nothing to roll back to.
+    if (info.HostConfig.AutoRemove) {
+        throw new HttpError(
+            409,
+            'Ce conteneur est supprimé dès qu’il s’arrête (--rm) : mise à jour impossible.',
+        );
     }
 
     // The image the container runs, by id: unknown, nothing is left out of the config.
@@ -304,7 +330,7 @@ async function pullAndRecreate(id) {
             query: { name },
             body: {
                 ...ownConfig(info.Config, oldImage?.Config ?? {}, shortId),
-                HostConfig: info.HostConfig,
+                HostConfig: hostConfigWithVolumes(info),
                 NetworkingConfig: firstNetwork && {
                     EndpointsConfig: {
                         [firstNetwork[0]]: endpointConfig(firstNetwork[1], shortId),
